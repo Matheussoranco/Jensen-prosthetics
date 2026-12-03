@@ -319,6 +319,10 @@ limp until the wearer acts:
 A press counts once the hand has been limp for the length of the press, so
 right after switch-on that means holding for 4 s once the LED shows SOS.
 
+Nothing resumes a hand whose boot self-test has not passed. A bus fault or a
+park during boot delays the test until the bus has been good for 0.4 s without a
+break; an invalid configuration then fails it until the next restart.
+
 If the bus drops while the hand is already waiting, the count starts again: wait
 for it to return, let go of the button, then press. The same times apply from the
 moment it is back.

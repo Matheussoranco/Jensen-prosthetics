@@ -211,11 +211,14 @@ const HandOutputs& HandController::update(const HandInputs& inputs, float dt) {
         modes_.update(dt, false);  // Boot -> SelfTest
     }
 
-    if (modes_.mode() == ControlMode::SelfTest) {
-        selfTestTimer_ += dt;
+    // Runs until it has a verdict, whatever the mode: a fault or a park during
+    // boot must delay the test, not skip it. It needs an unbroken stretch of
+    // good bus.
+    if (!modes_.selfTestSettled()) {
+        selfTestTimer_ = inputs.servoBusOk ? selfTestTimer_ + dt : 0.0f;
         if (selfTestTimer_ >= kSelfTestSeconds) {
-            const bool ok = inputs.servoBusOk && config_.isValid();
-            modes_.dispatch(ok ? SystemEvent::SelfTestPassed : SystemEvent::SelfTestFailed);
+            modes_.dispatch(config_.isValid() ? SystemEvent::SelfTestPassed
+                                              : SystemEvent::SelfTestFailed);
         }
     }
 

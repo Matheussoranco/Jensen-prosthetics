@@ -41,11 +41,20 @@ claude-code/sonnet-5.5. Stacked on the #18 fix (PR #19).
 `wearer_cannot_resume_into_a_dead_bus` changed: it accepted a hold that had begun
 while the bus was down.
 
+## Review round on `1e3d131` (Lead, changes requested)
+
+A severe fault during the 0.4 s boot self-test moved the machine to
+SafeTorqueOff, the test never ran, and consent only refused a *failed* test. A
+park during boot did the same. Consent now requires `SelfTestPassed`, and the
+controller runs the test until it has a verdict, restarting its timer on every
+bad-bus tick. Three tests added covering three interruptions with valid and
+invalid configurations; with the invalid one all three resumed before the fix.
+
 ## Run
 
 | Check | Result |
 |:--|:--|
-| `python firmware/tools/run_core_tests.py` | 147 tests, 0 failed |
+| `python firmware/tools/run_core_tests.py` | 150 tests, 0 failed |
 | `python firmware/tools/run_hal_tests.py` | 24 tests, 0 failed |
 | 8 application and HAL sources, `-c -Wall -Wextra -Werror` against stubs | clean |
 

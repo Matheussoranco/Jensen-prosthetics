@@ -25,6 +25,7 @@ void ModeMachine::reset() {
     severeFault_ = false;
     userParked_ = false;
     selfTestFailed_ = false;
+    selfTestPassed_ = false;
     awaitingWearer_ = false;
     idleTimer_ = 0.0f;
 }
@@ -32,7 +33,7 @@ void ModeMachine::reset() {
 bool ModeMachine::releaseByWearer() {
     changed_ = false;
     if (!awaitingWearer_ || mode_ != ControlMode::SafeTorqueOff || severeFault_ ||
-        selfTestFailed_) {
+        !selfTestPassed_) {
         return false;
     }
     awaitingWearer_ = false;
@@ -133,8 +134,11 @@ void ModeMachine::dispatch(SystemEvent event) {
     changed_ = false;
     switch (event) {
         case SystemEvent::SelfTestPassed:
+            if (selfTestSettled()) return;
+            selfTestPassed_ = true;
+            // A test that was cut short passes from SafeTorqueOff and stays
+            // there; setFaults() and the wearer decide what happens next.
             if (mode_ == ControlMode::Boot || mode_ == ControlMode::SelfTest) {
-                selfTestFailed_ = false;
                 if (awaitingWearer_) {
                     transition(ControlMode::SafeTorqueOff);
                 } else {

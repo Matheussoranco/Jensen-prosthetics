@@ -2285,6 +2285,70 @@ TEST(reset_does_not_override_a_failed_self_test) {
     CHECK(isLimp(rig));
 }
 
+namespace {
+
+enum class Interrupt { BusDropMidTest, BusDownFromFirstTick, ParkMidTest };
+
+/// Boots, interrupts the 0.4 s self-test, then gives the hand every chance to
+/// be resumed. Returns whether consent was accepted.
+bool resumesAfterInterruptedBoot(Rig& rig, const HandConfig& config, Interrupt how) {
+    rig.powerOn(config);
+    if (how == Interrupt::BusDownFromFirstTick) {
+        rig.in.servoBusOk = false;
+        rig.run(1.0f, 3.0f, 3.0f);
+    } else {
+        rig.run(0.1f, 3.0f, 3.0f);
+        if (how == Interrupt::ParkMidTest) {
+            rig.press(ButtonEvent::VeryLongPress);
+        } else {
+            rig.in.servoBusOk = false;
+            rig.run(0.02f, 3.0f, 3.0f);
+        }
+    }
+    rig.in.servoBusOk = true;
+    rig.run(1.2f, 3.0f, 3.0f);
+    return rig.hand.acknowledgeWearerWait();
+}
+
+}  // namespace
+
+TEST(an_interrupted_boot_with_an_invalid_config_never_resumes) {
+    HandConfig config = calibratedConfig();
+    config.magic = 0;
+    for (Interrupt how : {Interrupt::BusDropMidTest, Interrupt::BusDownFromFirstTick,
+                          Interrupt::ParkMidTest}) {
+        Rig rig;
+        CHECK_FALSE(resumesAfterInterruptedBoot(rig, config, how));
+        rig.run(5.0f, 3.0f, 3.0f);
+        rig.press(ButtonEvent::VeryLongPress);
+        rig.run(0.2f, 3.0f, 3.0f);
+        CHECK(isLimp(rig));
+    }
+}
+
+TEST(an_interrupted_boot_with_a_valid_config_resumes_after_a_clean_self_test) {
+    for (Interrupt how : {Interrupt::BusDropMidTest, Interrupt::BusDownFromFirstTick,
+                          Interrupt::ParkMidTest}) {
+        Rig rig;
+        CHECK(resumesAfterInterruptedBoot(rig, calibratedConfig(), how));
+        rig.run(0.2f, 3.0f, 3.0f);
+        CHECK_EQ(modeOf(rig), kActive);
+    }
+}
+
+TEST(modes_consent_needs_a_passed_self_test) {
+    ModeMachine modes;
+    modes.reset();
+    modes.dispatch(SystemEvent::AwaitWearer);
+    modes.update(0.01f, false);  // Boot -> SelfTest
+    modes.setFaults(true, true);  // cuts the self-test short
+    modes.setFaults(false, false);
+    CHECK_FALSE(modes.releaseByWearer());
+    modes.dispatch(SystemEvent::SelfTestPassed);
+    CHECK_EQ(static_cast<int>(modes.mode()), static_cast<int>(ControlMode::SafeTorqueOff));
+    CHECK(modes.releaseByWearer());
+}
+
 TEST(a_new_boot_forgets_the_reset_but_still_waits) {
     Rig rig;
     startRunning(rig);
