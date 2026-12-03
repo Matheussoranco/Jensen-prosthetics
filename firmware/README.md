@@ -319,11 +319,16 @@ limp until the wearer acts:
 A press counts once the hand has been limp for the length of the press, so
 right after switch-on that means holding for 4 s once the LED shows SOS.
 
+If the bus drops while the hand is already waiting, the count starts again: wait
+for it to return, let go of the button, then press. The same times apply from the
+moment it is back.
+
 Grip changes, open/close and wrist commands are ignored while it waits, so
 resuming does not act on anything sent in the meantime. After a driver reset or
 a bus outage, disabling the current grip keeps it selected until the next grip
 change. Endpoint settings (`side`, `load`, `defaults`, `set`) do still apply,
-and can change where the digits go. `cal digit` is refused until you resume.
+and can change where the digits go. `cal digit` is refused until you resume, and
+whenever the servo bus is down or has just dropped.
 
 Nothing else resumes it: not the fault clearing, not muscle activity, not
 `park off` on the console. The LED shows SOS. A driver reset or a bus outage

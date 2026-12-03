@@ -47,6 +47,9 @@ public:
     bool takeReset();
     /// True once after the bus was marked unhealthy.
     bool takeOutage();
+    /// On the bus with nothing the control core has yet to hear about. Anything
+    /// that energises outputs outside the control loop must check this.
+    bool readyForDirectControl() const { return healthy_ && !resetPending_ && !outagePending_; }
 
     void setRailEnabled(bool enabled);
     void setOutputEnabled(bool enabled);

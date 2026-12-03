@@ -2206,7 +2206,11 @@ TEST(wearer_cannot_resume_into_a_dead_bus) {
     rig.in.servoBusOk = true;
     rig.run(1.0f, 3.0f, 3.0f);
     CHECK(isLimp(rig));  // recovery alone is still not enough
-    rig.press(ButtonEvent::VeryLongPress);
+    rig.press(ButtonEvent::VeryLongPress);  // this hold began on a dead bus
+    rig.run(0.2f, 3.0f, 3.0f);
+    CHECK(isLimp(rig));
+    rig.run(3.0f, 3.0f, 3.0f);
+    rig.press(ButtonEvent::VeryLongPress);  // this one began after it returned
     rig.run(0.2f, 3.0f, 3.0f);
     CHECK_EQ(modeOf(rig), kActive);
 }
@@ -2350,6 +2354,75 @@ TEST(a_bus_outage_stays_limp_after_the_bus_returns) {
     rig.run(0.1f, 3.0f, 3.0f);
     CHECK_EQ(modeOf(rig), kActive);
     CHECK_EQ(rig.hand.telemetry().faults, 0);
+}
+
+namespace {
+
+void oneBadBusTick(Rig& rig) {
+    rig.in.servoBusOk = false;
+    rig.press(ButtonEvent::None);
+    rig.in.servoBusOk = true;
+}
+
+}  // namespace
+
+TEST(a_second_outage_restarts_the_consent_window) {
+    Rig rig;
+    startRunning(rig);
+    oneBadBusTick(rig);
+    rig.run(2.0f, 3.0f, 3.0f);
+    oneBadBusTick(rig);
+    rig.run(0.02f, 3.0f, 3.0f);
+    CHECK_FALSE(rig.hand.acknowledgeWearerWait());  // a tap meant for the first one
+    CHECK(isLimp(rig));
+    rig.run(1.2f, 3.0f, 3.0f);
+    CHECK(rig.hand.acknowledgeWearerWait());
+}
+
+TEST(a_button_gesture_spanning_a_second_outage_is_refused) {
+    Rig rig;
+    startRunning(rig);
+    oneBadBusTick(rig);
+    rig.run(1.0f, 3.0f, 3.0f);
+    rig.in.buttonReleased = false;  // the wearer starts holding
+    rig.run(1.0f, 3.0f, 3.0f);
+    oneBadBusTick(rig);
+    rig.run(5.0f, 3.0f, 3.0f);  // still the same hold
+    rig.press(ButtonEvent::VeryLongPress);
+    rig.run(0.1f, 3.0f, 3.0f);
+    CHECK(isLimp(rig));
+
+    rig.in.buttonReleased = true;
+    rig.run(0.2f, 3.0f, 3.0f);
+    rig.in.buttonReleased = false;
+    rig.run(4.1f, 3.0f, 3.0f);
+    rig.press(ButtonEvent::VeryLongPress);
+    rig.run(0.1f, 3.0f, 3.0f);
+    CHECK_FALSE(rig.hand.telemetry().awaitingWearer);
+}
+
+TEST(a_bus_still_down_does_not_run_down_the_consent_window) {
+    Rig rig;
+    startRunning(rig);
+    rig.in.servoBusOk = false;
+    rig.run(5.0f, 3.0f, 3.0f);
+    CHECK_FALSE(rig.hand.acknowledgeWearerWait());
+    rig.in.servoBusOk = true;
+    rig.run(0.02f, 3.0f, 3.0f);
+    CHECK_FALSE(rig.hand.acknowledgeWearerWait());
+    rig.run(1.2f, 3.0f, 3.0f);
+    CHECK(rig.hand.acknowledgeWearerWait());
+}
+
+TEST(an_outage_during_a_reset_wait_restarts_the_window) {
+    Rig rig;
+    startRunning(rig);
+    reportReset(rig);
+    rig.run(2.0f, 3.0f, 3.0f);
+    oneBadBusTick(rig);
+    rig.run(0.02f, 3.0f, 3.0f);  // the bus fault itself is gone again
+    CHECK_FALSE(rig.hand.acknowledgeWearerWait());
+    CHECK(rig.hand.telemetry().waitReason == WearerWait::ServoReset);
 }
 
 TEST(a_reset_found_after_an_outage_is_reported_as_a_reset) {

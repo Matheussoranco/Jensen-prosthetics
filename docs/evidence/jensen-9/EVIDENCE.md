@@ -26,13 +26,28 @@ claude-code/sonnet-5.5. Stacked on the #18 fix (PR #19).
 - The test rig's `reset()` now switches on and resumes; `powerOn()` stops at the
   wait.
 
+## Review round on `b31c068f` (Lead, changes requested)
+
+1. A second outage during a wait kept the earlier consent window. Now every tick
+   with a bad bus after the self-test restarts the window and the button-release
+   qualification. Four core tests added; three failed before the fix, and the
+   fourth was corrected to fail for the intended reason.
+2. `cal digit` could energise the outputs between the bus recording an outage and
+   the controller consuming it. The entry now requires
+   `ServoBus::readyForDirectControl()`. A HAL test covers that method across the
+   outage-then-recovery order. The CLI call itself is only compile-checked: the
+   host tests do not build `serial_cli.cpp` into a runnable binary.
+
+`wearer_cannot_resume_into_a_dead_bus` changed: it accepted a hold that had begun
+while the bus was down.
+
 ## Run
 
 | Check | Result |
 |:--|:--|
-| `python firmware/tools/run_core_tests.py` | 143 tests, 0 failed |
-| `python firmware/tools/run_hal_tests.py` | 23 tests, 0 failed |
-| application and HAL sources, `-c -Wall -Wextra -Werror` against stubs | clean |
+| `python firmware/tools/run_core_tests.py` | 147 tests, 0 failed |
+| `python firmware/tools/run_hal_tests.py` | 24 tests, 0 failed |
+| 8 application and HAL sources, `-c -Wall -Wextra -Werror` against stubs | clean |
 
 The ESP32 target build runs in CI. Local compiler: `ziglang` clang.
 

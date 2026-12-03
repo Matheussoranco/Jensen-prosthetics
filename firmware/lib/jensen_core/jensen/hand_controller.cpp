@@ -190,11 +190,17 @@ const HandOutputs& HandController::update(const HandInputs& inputs, float dt) {
     }
     // An outage after the self-test must not end with the hand re-gripping by
     // itself. Before that, the self-test has its own say.
-    if (!inputs.servoBusOk && waitReason_ == WearerWait::None &&
-        modes_.mode() != ControlMode::Boot && modes_.mode() != ControlMode::SelfTest) {
-        holdForWearer(WearerWait::BusOutage);
+    if (!inputs.servoBusOk && modes_.mode() != ControlMode::Boot &&
+        modes_.mode() != ControlMode::SelfTest) {
+        if (waitReason_ == WearerWait::None) holdForWearer(WearerWait::BusOutage);
+        // Also while already waiting: consent given for an earlier event, or a
+        // press begun before the bus came back, does not cover this one.
+        awaitingSeconds_ = 0.0f;
+        releasedSinceWait_ = false;
     }
-    if (modes_.awaitingWearer() && inputs.buttonReleased) releasedSinceWait_ = true;
+    if (modes_.awaitingWearer() && inputs.servoBusOk && inputs.buttonReleased) {
+        releasedSinceWait_ = true;
+    }
     updateFaults(inputs, dt);
 
     // Faults are evaluated before user input: a severe fault must win over a

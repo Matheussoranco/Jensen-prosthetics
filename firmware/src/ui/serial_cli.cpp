@@ -689,6 +689,12 @@ void SerialCli::beginDigitCalibration(const char* digitName) {
         out_->println(F("calibration blocked: the wearer must resume the hand first"));
         return;
     }
+    // The bus can drop between control ticks, before the controller has
+    // latched it; do not energise anything in that gap.
+    if (!servos_->readyForDirectControl()) {
+        out_->println(F("calibration blocked: servo bus not ready"));
+        return;
+    }
     wasParkedBeforeCalibration_ = hand_->modes().mode() == ControlMode::SafeTorqueOff;
 
     working_ = hand_->config();

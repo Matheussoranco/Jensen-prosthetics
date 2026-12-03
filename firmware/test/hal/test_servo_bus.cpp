@@ -349,6 +349,20 @@ void a_second_reset_is_reported_again() {
     CHECK(bus.takeReset());
 }
 
+void direct_control_waits_for_the_outage_to_be_consumed() {
+    jensen::ServoBus bus;
+    startDriving(bus);
+    CHECK(bus.readyForDirectControl());
+    fake::chip().present = false;
+    CHECK(!bus.poll());
+    CHECK(!bus.readyForDirectControl());
+    fake::chip().present = true;
+    CHECK(bus.poll());  // healthy again, but the control core has not heard yet
+    CHECK(!bus.readyForDirectControl());
+    CHECK(bus.takeOutage());
+    CHECK(bus.readyForDirectControl());
+}
+
 }  // namespace
 
 #define RUN(name) run(#name, name)
@@ -378,6 +392,7 @@ int main() {
     RUN(an_outage_is_reported_once_even_after_recovery);
     RUN(a_channel_that_keeps_refusing_writes_is_an_outage);
     RUN(refused_writes_with_a_success_between_are_not_an_outage);
+    RUN(direct_control_waits_for_the_outage_to_be_consumed);
     std::printf("\n%d test(s), %d failed\n", tests, failures);
     return failures == 0 ? 0 : 1;
 }
