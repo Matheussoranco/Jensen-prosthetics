@@ -7,6 +7,7 @@
 #include <Wire.h>
 
 #include "hal/servo_bus.h"
+#include "jensen/pca9685.h"
 
 namespace {
 
@@ -26,6 +27,8 @@ bool failed = false;
 void run(const char* name, void (*body)()) {
     fake::chip() = fake::Pca9685Model{};
     Adafruit_I2CDevice::rejectFullOffChannel = -1;
+    Adafruit_I2CDevice::rejectChannel = -1;
+    Adafruit_I2CDevice::failReads = false;
     failed = false;
     body();
     ++tests;
@@ -79,6 +82,58 @@ void a_write_produces_a_pulse() {
     jensen::ServoBus bus;
     startDriving(bus);
     CHECK(fake::chip().channelPulsing(0));
+}
+
+/// OFF count the chip should hold for a pulse, at the firmware's prescale.
+uint16_t countsFor(uint16_t microseconds) {
+    return jensen::pca9685PulseCounts(microseconds, 27000000, 131);
+}
+
+void a_rejected_pulse_write_is_sent_again() {
+    jensen::ServoBus bus;
+    startDriving(bus);
+    Adafruit_I2CDevice::rejectChannel = 0;
+    bus.write(0, 1700);
+    CHECK(fake::chip().channelOffCount(0) == countsFor(1500));
+
+    Adafruit_I2CDevice::rejectChannel = -1;
+    bus.write(0, 1700);  // the same value, as the next control tick sends it
+    CHECK(fake::chip().channelOffCount(0) == countsFor(1700));
+}
+
+void a_rejected_release_is_sent_again() {
+    jensen::ServoBus bus;
+    startDriving(bus);
+    Adafruit_I2CDevice::rejectChannel = 0;
+    bus.write(0, 0);
+    CHECK(fake::chip().channelPulsing(0));
+
+    Adafruit_I2CDevice::rejectChannel = -1;
+    bus.write(0, 0);
+    CHECK(fake::chip().channelFullOff(0));
+}
+
+void a_failed_register_read_does_not_change_the_pulse() {
+    jensen::ServoBus bus;
+    startDriving(bus);
+    Adafruit_I2CDevice::failReads = true;
+    bus.write(0, 1700);
+    CHECK(fake::chip().channelOffCount(0) == countsFor(1700));
+}
+
+void pulse_counts_match_the_library_across_the_servo_range() {
+    Adafruit_PWMServoDriver driver(0x40, Wire);
+    driver.begin();
+    driver.reset();
+    driver.setOscillatorFrequency(27000000);
+    driver.setPWMFreq(50);
+    CHECK(fake::chip().prescale() == 131);
+    int differences = 0;
+    for (uint16_t us = 500; us <= 2500; ++us) {
+        driver.writeMicroseconds(0, us);
+        if (fake::chip().channelOffCount(0) != countsFor(us)) ++differences;
+    }
+    CHECK(differences == 0);
 }
 
 void a_healthy_poll_changes_nothing() {
@@ -268,6 +323,10 @@ int main() {
     RUN(a_failed_channel_off_keeps_recovery_unhealthy_until_retry);
     RUN(a_failed_channel_off_during_begin_cannot_mark_healthy);
     RUN(a_second_reset_is_reported_again);
+    RUN(a_rejected_pulse_write_is_sent_again);
+    RUN(a_rejected_release_is_sent_again);
+    RUN(a_failed_register_read_does_not_change_the_pulse);
+    RUN(pulse_counts_match_the_library_across_the_servo_range);
     std::printf("\n%d test(s), %d failed\n", tests, failures);
     return failures == 0 ? 0 : 1;
 }

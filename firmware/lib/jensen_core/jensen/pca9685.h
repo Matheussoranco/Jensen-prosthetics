@@ -25,6 +25,15 @@ constexpr uint8_t pca9685Prescale(uint32_t oscillatorHz, float frameHz) {
         static_cast<float>(oscillatorHz) / (frameHz * 4096.0f) + 0.5f - 1.0f);
 }
 
+/// OFF count, out of 4096 per frame, for a pulse width.  Same arithmetic and
+/// truncation as the Adafruit library's writeMicroseconds(), but with the
+/// prescale given by the caller instead of read from the chip each time.
+constexpr uint16_t pca9685PulseCounts(uint16_t microseconds, uint32_t oscillatorHz,
+                                      uint8_t prescale) {
+    return static_cast<uint16_t>(static_cast<double>(microseconds) /
+                                 (1000000.0 * (prescale + 1) / oscillatorHz));
+}
+
 /// True when the registers still hold the running configuration this firmware
 /// wrote: awake, auto-incrementing and at the expected frame rate.
 constexpr bool pca9685Configured(uint8_t mode1, uint8_t prescale, uint8_t expectedPrescale) {

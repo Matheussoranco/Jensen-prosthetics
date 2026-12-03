@@ -23,5 +23,4 @@ public:
     void setPWMFreq(float frequency);
 
     uint8_t setPWM(uint8_t channel, uint16_t on, uint16_t off);
-    uint8_t writeMicroseconds(uint8_t channel, uint16_t microseconds);
 };
