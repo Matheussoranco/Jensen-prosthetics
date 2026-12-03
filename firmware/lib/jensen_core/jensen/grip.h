@@ -80,6 +80,10 @@ public:
     uint16_t enabledMask() const { return mask_; }
 
     void select(GripId grip);
+    /// Keeps `grip` current even if it is not enabled, so that a configuration
+    /// change cannot alter the posture of a hand that is waiting to be resumed.
+    /// next() and previous() leave it and never return to it.
+    void keep(GripId grip) { current_ = grip; }
     GripId current() const { return current_; }
 
     /// Advance to the next/previous enabled grip. No-ops if only one is
