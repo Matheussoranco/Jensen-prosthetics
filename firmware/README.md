@@ -78,6 +78,7 @@ firmware/
 │       ├── force.*           FSR conditioning and the grip-force loop
 │       ├── modes.*           operating-mode state machine
 │       ├── button_gestures.* click / double / long / very-long recognition
+│       ├── control_clock.h   when a control tick is due, and its measured dt
 │       ├── safety.*          battery, load guard, fault aggregation
 │       ├── calibration.*     guided electrode + bench servo calibration
 │       ├── hand_config.*     the persisted configuration struct
@@ -537,5 +538,6 @@ configuration struct knows or cares which hand it is driving.
 
 ## 11. License
 
-Same as the repository: **CC BY-NC-SA 4.0**. See `../LICENSE` and
-`../NOTICE.md`.
+Original firmware, tests and tooling are licensed under [GPL-3.0-only](LICENSE).
+Original firmware documentation uses [CC BY-SA 4.0](../LICENSES/CC-BY-SA-4.0.txt).
+See the [repository license map](../LICENSE) and [third-party notices](../NOTICE.md).

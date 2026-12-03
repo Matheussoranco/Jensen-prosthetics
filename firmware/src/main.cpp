@@ -22,6 +22,7 @@
 #include "hal/config_store.h"
 #include "hal/feedback.h"
 #include "hal/servo_bus.h"
+#include "jensen/control_clock.h"
 #include "jensen/hand_config.h"
 #include "jensen/hand_controller.h"
 #include "ui/nextion.h"
@@ -42,7 +43,7 @@ SerialCli g_cli;
 
 HandInputs g_inputs;
 
-uint32_t g_lastControlMicros = 0;
+jensen::ControlClock g_controlClock{jensen::board::kControlPeriodMicros};
 uint32_t g_lastServoPollMillis = 0;
 uint32_t g_lastHeartbeatMillis = 0;
 bool g_heartbeatState = false;
@@ -203,7 +204,7 @@ void setup() {
     esp_task_wdt_init(jensen::board::kWatchdogSeconds, true);
     esp_task_wdt_add(nullptr);
 
-    g_lastControlMicros = micros();
+    g_controlClock.start(micros());
 }
 
 void loop() {
@@ -211,21 +212,8 @@ void loop() {
     const uint32_t nowMillis = millis();
 
     // --- Fixed-rate control tick --------------------------------------------
-    // `micros()` wraps every ~71 minutes; unsigned subtraction handles the wrap
-    // correctly, which a naive `now > last + period` comparison would not.
-    const uint32_t elapsedMicros = nowMicros - g_lastControlMicros;
-    if (elapsedMicros >= jensen::board::kControlPeriodMicros) {
-        // Advance by the nominal period, not to `now`: stamping `last = now`
-        // accumulates the scheduling jitter of every tick as drift, so the
-        // 100 Hz loop slowly wanders. Catch-up keeps the phase; if we are
-        // more than a few periods behind (long stall), resync to `now`
-        // rather than executing a burst of back-to-back ticks.
-        g_lastControlMicros += jensen::board::kControlPeriodMicros;
-        if (nowMicros - g_lastControlMicros >= 5 * jensen::board::kControlPeriodMicros) {
-            g_lastControlMicros = nowMicros;
-        }
-        const float dt = static_cast<float>(elapsedMicros) * 1e-6f;
-
+    float dt = 0.0f;
+    if (g_controlClock.tick(nowMicros, dt)) {
         sampleInputs();
         g_inputs.button = g_button.poll(nowMillis);
         g_inputs.buttonReleased = g_button.confirmedUp();

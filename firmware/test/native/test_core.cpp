@@ -6,6 +6,7 @@
 
 #include "jensen/button_gestures.h"
 #include "jensen/calibration.h"
+#include "jensen/control_clock.h"
 #include "jensen/current.h"
 #include "jensen/digit.h"
 #include "jensen/emg.h"
@@ -2244,6 +2245,92 @@ TEST(pca9685_configuration_check_recognises_a_reset_chip) {
     CHECK_FALSE(pca9685Configured(0x00, prescale, prescale));  // auto-increment lost
     CHECK_FALSE(pca9685Configured(0x20, 0x1E, prescale));      // wrong frequency
     CHECK_FALSE(pca9685Configured(0xFF, 0xFF, prescale));      // a floating bus
+}
+
+// =============================================================================
+// Control-tick clock (#11)
+// =============================================================================
+
+namespace {
+
+struct ClockRun {
+    double summedDt = 0.0;
+    double realSeconds = 0.0;  ///< from start() to the last tick
+    int ticks = 0;
+};
+
+/// Spins a loop that samples the clock every 100 us and blocks for `stall`
+/// every `every` microseconds, as a slow serial write would.
+ClockRun spin(uint32_t origin, uint32_t stall, uint32_t every, uint32_t duration) {
+    ControlClock clock(10000);
+    clock.start(origin);
+    ClockRun run;
+    uint32_t nextStall = every;
+    for (uint32_t t = 0; t < duration; t += 100) {
+        if (every != 0 && t >= nextStall) {
+            t += stall;
+            nextStall += every;
+        }
+        float dt = 0.0f;
+        if (clock.tick(origin + t, dt)) {
+            run.summedDt += dt;
+            run.realSeconds = t * 1e-6;
+            ++run.ticks;
+        }
+    }
+    return run;
+}
+
+}  // namespace
+
+TEST(clock_ticks_once_per_period_when_nothing_stalls) {
+    ControlClock clock(10000);
+    clock.start(5000);
+    float dt = -1.0f;
+    CHECK_FALSE(clock.tick(14999, dt));
+    CHECK(clock.tick(15000, dt));
+    CHECK_NEAR(dt, 0.010f, 1e-6);
+    CHECK_FALSE(clock.tick(15001, dt));
+    CHECK(clock.tick(25000, dt));
+    CHECK_NEAR(dt, 0.010f, 1e-6);
+}
+
+TEST(clock_summed_dt_equals_real_time_across_stalls) {
+    const uint32_t stalls[][2] = {{18000, 250000}, {30000, 250000}, {45000, 100000}, {80000, 500000}};
+    for (const auto& s : stalls) {
+        const ClockRun run = spin(0, s[0], s[1], 4000000);
+        CHECK_NEAR(run.summedDt, run.realSeconds, 0.001);
+    }
+}
+
+TEST(clock_catches_up_after_a_short_stall_and_keeps_its_phase) {
+    ControlClock clock(10000);
+    clock.start(0);
+    float dt = 0.0f;
+    CHECK(clock.tick(28000, dt));  // 18 ms late
+    CHECK_NEAR(dt, 0.028f, 1e-6);
+    CHECK(clock.tick(28100, dt));  // catch-up tick: only 100 us have passed
+    CHECK_NEAR(dt, 0.0001f, 1e-6);
+    CHECK_FALSE(clock.tick(29999, dt));
+    CHECK(clock.tick(30000, dt));  // back on the original grid
+    CHECK_NEAR(dt, 0.0019f, 1e-6);
+}
+
+TEST(clock_resyncs_after_a_long_stall_without_a_burst) {
+    ControlClock clock(10000);
+    clock.start(0);
+    float dt = 0.0f;
+    CHECK(clock.tick(500000, dt));
+    CHECK_NEAR(dt, 0.5f, 1e-6);
+    CHECK_FALSE(clock.tick(500100, dt));
+    CHECK(clock.tick(510000, dt));
+    CHECK_NEAR(dt, 0.010f, 1e-6);
+}
+
+TEST(clock_survives_the_microsecond_counter_wrapping) {
+    const ClockRun run = spin(0xFFFFFFFFu - 200000u, 30000, 250000, 1000000);
+    CHECK_NEAR(run.summedDt, run.realSeconds, 0.001);
+    CHECK(run.ticks > 90);
 }
 
 // =============================================================================
