@@ -22,6 +22,7 @@ public:
     ButtonEvent poll(uint32_t nowMillis);
 
     bool pressed() const { return gestures_.pressed(); }
+    bool confirmedUp() const { return gestures_.confirmedUp(); }
 
 private:
     int pin_ = -1;

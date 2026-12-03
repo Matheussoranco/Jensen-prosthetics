@@ -1299,6 +1299,7 @@ struct Rig {
         in = HandInputs{};
         in.batteryVolts = 8.0f;
         in.servoBusOk = true;
+        in.buttonReleased = true;  // a wired switch, not being touched
         in.emgFlexorCounts = 512.0f;
         in.emgExtensorCounts = 512.0f;
         for (float& counts : in.emgAuxCounts) counts = 512.0f;
@@ -1935,6 +1936,147 @@ TEST(very_long_press_returns_the_hand_without_running_stale_commands) {
     CHECK_FALSE(rig.hand.telemetry().awaitingWearer);
     CHECK_EQ(rig.hand.telemetry().faults & kFaultServoReset, 0);
     CHECK_NEAR(rig.hand.telemetry().aperture, 0.0f, 1e-3);
+}
+
+TEST(button_held_since_before_the_reset_never_counts_however_long) {
+    // Elapsed time alone is not proof the press is new: summed dt can run ahead
+    // of the clock the button gestures use.
+    Rig rig;
+    startRunning(rig);
+    rig.in.buttonReleased = false;
+    reportReset(rig);
+    rig.run(6.0f, 3.0f, 3.0f);
+    rig.press(ButtonEvent::VeryLongPress);
+    CHECK(isLimp(rig));
+
+    rig.in.buttonReleased = true;  // let go, then press again
+    rig.run(0.2f, 3.0f, 3.0f);
+    rig.in.buttonReleased = false;
+    rig.run(4.0f, 3.0f, 3.0f);
+    rig.press(ButtonEvent::VeryLongPress);
+    CHECK_EQ(modeOf(rig), kActive);
+}
+
+namespace {
+
+/// The real recogniser driving the real controller, wired as main.cpp does it:
+/// one sample of the raw switch per 10 ms control tick.
+struct WiredButton {
+    Rig& rig;
+    ButtonGestures gestures;
+    uint32_t now = 100000;
+
+    explicit WiredButton(Rig& r) : rig(r) { gestures.reset(now); }
+
+    void tick(bool raw, bool reset = false) {
+        now += 10;
+        rig.in.button = gestures.update(raw, now);
+        rig.in.buttonReleased = gestures.confirmedUp();
+        rig.in.servoDriverReset = reset;
+        const float sign = (rig.sample++ % 2) ? 1.0f : -1.0f;
+        rig.in.emgFlexorCounts = 512.0f + sign * 3.0f;
+        rig.in.emgExtensorCounts = 512.0f + sign * 3.0f;
+        rig.hand.update(rig.in, 0.01f);
+        rig.in.button = ButtonEvent::None;
+        rig.in.servoDriverReset = false;
+    }
+
+    void hold(bool raw, float seconds) {
+        for (int i = 0; i < static_cast<int>(seconds * 100.0f + 0.5f); ++i) tick(raw);
+    }
+};
+
+}  // namespace
+
+TEST(an_unwired_release_input_never_lets_the_button_resume) {
+    CHECK_FALSE(HandInputs{}.buttonReleased);
+    Rig rig;
+    startRunning(rig);
+    rig.in.buttonReleased = false;
+    reportReset(rig);
+    rig.run(10.0f, 3.0f, 3.0f);
+    rig.press(ButtonEvent::VeryLongPress);
+    CHECK(isLimp(rig));
+}
+
+TEST(press_still_being_debounced_at_the_reset_is_not_a_release) {
+    // The switch is already down but not yet accepted when the reset is
+    // reported. It is then held without ever being let go.
+    for (int ticksDownBeforeReset = 0; ticksDownBeforeReset <= 3; ++ticksDownBeforeReset) {
+        Rig rig;
+        startRunning(rig);
+        WiredButton button(rig);
+        button.hold(false, 0.5f);
+        for (int i = 0; i < ticksDownBeforeReset; ++i) button.tick(true);
+        button.tick(true, true);
+        button.hold(true, 8.0f);
+        CHECK(isLimp(rig));
+        CHECK(rig.hand.telemetry().awaitingWearer);
+    }
+}
+
+TEST(contact_bounce_at_the_reset_is_not_a_release) {
+    // A press that began just before the reset and is still bouncing: the raw
+    // sample reads up on the very tick the reset arrives.
+    Rig rig;
+    startRunning(rig);
+    WiredButton button(rig);
+    button.hold(false, 0.5f);
+    button.tick(true);
+    button.tick(false, true);
+    button.tick(true);
+    button.hold(true, 8.0f);
+    CHECK(isLimp(rig));
+}
+
+TEST(a_real_release_then_a_new_long_press_resumes) {
+    Rig rig;
+    startRunning(rig);
+    WiredButton button(rig);
+    button.hold(true, 0.02f);
+    button.tick(true, true);  // reset while the old press is down
+    button.hold(true, 1.0f);
+    button.hold(false, 0.5f);  // let go
+    CHECK(isLimp(rig));
+    button.hold(true, 4.2f);  // and press again, long enough
+    CHECK_EQ(modeOf(rig), kActive);
+    CHECK_FALSE(rig.hand.telemetry().awaitingWearer);
+}
+
+TEST(a_release_seen_before_a_second_reset_does_not_carry_over) {
+    Rig rig;
+    startRunning(rig);
+    reportReset(rig);
+    rig.run(1.0f, 3.0f, 3.0f);  // button up: seen released
+    rig.in.buttonReleased = false;
+    reportReset(rig);
+    rig.run(6.0f, 3.0f, 3.0f);
+    rig.press(ButtonEvent::VeryLongPress);
+    CHECK(isLimp(rig));
+}
+
+TEST(grip_changes_made_while_limp_are_dropped) {
+    Rig rig;
+    startRunning(rig);
+    rig.run(2.0f, 3.0f, 3.0f);
+    const GripId grip = rig.hand.grip();
+    uint16_t before[kDigitCount];
+    for (uint8_t i = 0; i < kDigitCount; ++i) before[i] = rig.hand.outputs().pulseUs[i];
+
+    reportReset(rig);
+    rig.hand.selectGrip(GripId::LateralKey);
+    rig.hand.nextGrip();
+    rig.hand.previousGrip();
+    rig.hand.previousGrip();
+    CHECK_EQ(static_cast<int>(rig.hand.grip()), static_cast<int>(grip));
+    rig.run(5.0f, 3.0f, 3.0f);
+    rig.press(ButtonEvent::VeryLongPress);
+    rig.run(4.0f, 3.0f, 3.0f);
+    CHECK_EQ(modeOf(rig), kActive);
+    for (uint8_t i = 0; i < kDigitCount; ++i) CHECK_EQ(rig.hand.outputs().pulseUs[i], before[i]);
+
+    rig.hand.selectGrip(GripId::LateralKey);  // once resumed, selection works as before
+    CHECK_EQ(static_cast<int>(rig.hand.grip()), static_cast<int>(GripId::LateralKey));
 }
 
 TEST(wrist_command_sent_while_limp_is_dropped) {

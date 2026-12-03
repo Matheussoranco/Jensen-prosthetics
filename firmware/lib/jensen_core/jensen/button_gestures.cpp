@@ -9,6 +9,7 @@ void ButtonGestures::configure(const ButtonTiming& timing) {
 void ButtonGestures::reset(uint32_t nowMillis) {
     raw_ = false;
     debounced_ = false;
+    confirmedUp_ = false;
     lastEdgeMillis_ = nowMillis;
     pressStartMillis_ = nowMillis;
     holdConsumed_ = false;
@@ -27,6 +28,8 @@ ButtonEvent ButtonGestures::update(bool pressedRaw, uint32_t nowMillis) {
     // Unsigned subtraction throughout: millis() wraps every ~49 days, and a
     // `now > last + period` comparison would stop working across the wrap.
     const bool stable = (nowMillis - lastEdgeMillis_) >= timing_.debounceMillis;
+    // Set before the early returns below. Any raw edge clears it at once.
+    confirmedUp_ = stable && !raw_;
     if (stable && debounced_ != raw_) {
         debounced_ = raw_;
         if (debounced_) {

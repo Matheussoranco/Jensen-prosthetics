@@ -216,6 +216,7 @@ void loop() {
     if (g_controlClock.tick(nowMicros, dt)) {
         sampleInputs();
         g_inputs.button = g_button.poll(nowMillis);
+        g_inputs.buttonReleased = g_button.confirmedUp();
 
         const jensen::HandOutputs& outputs = g_hand.update(g_inputs, dt);
 
