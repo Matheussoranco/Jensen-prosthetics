@@ -108,3 +108,25 @@ unreported power cycle. Both detected a deliberately planted defect.
 
 Still untested: `main.cpp` wiring, including the one line that feeds
 `buttonDown`, and everything on hardware.
+
+## Follow-up: consent during debounce (found by the Engineering Lead)
+
+The lead requested changes on `5fbd195`: `Button::pressed()` is also false while
+a new press is still being debounced or bouncing, so a reset landing there was
+recorded as a release and the held press then woke the hand. The lead reproduced
+it on the host. The author had listed this window as an accepted limit; that was
+wrong.
+
+Fix: `ButtonGestures::confirmedUp()` is true only after the raw switch has read
+up for a whole debounce period. `HandInputs::buttonDown` is replaced by
+`buttonReleased`, which defaults to false so an unwired input never grants
+consent.
+
+- New tests drive the real recogniser and controller together. On the previous
+  code, the debounce case (three of four offsets) and the bounce case failed.
+- Core tests: 131 run, 0 failed, before merging `main`.
+- Randomized check of recogniser plus controller with contact bounce: 4000 runs,
+  106 725 resets, 2461 releases, no resume without a real release. The same
+  check against the old wiring fails.
+- Still not run on hardware: real switch bounce has not been measured. The rule
+  assumes bounce settles within the 25 ms debounce period.

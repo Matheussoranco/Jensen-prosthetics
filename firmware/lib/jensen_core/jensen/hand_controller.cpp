@@ -180,7 +180,7 @@ const HandOutputs& HandController::update(const HandInputs& inputs, float dt) {
     } else if (modes_.awaitingWearer()) {
         awaitingSeconds_ += dt;
     }
-    if (modes_.awaitingWearer() && !inputs.buttonDown) releasedSinceReset_ = true;
+    if (modes_.awaitingWearer() && inputs.buttonReleased) releasedSinceReset_ = true;
     updateFaults(inputs, dt);
 
     // Faults are evaluated before user input: a severe fault must win over a

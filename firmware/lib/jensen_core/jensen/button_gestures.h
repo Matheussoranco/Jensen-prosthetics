@@ -45,11 +45,17 @@ public:
     /// Debounced state.
     bool pressed() const { return debounced_; }
 
+    /// The switch has read up for a whole debounce period. Not the opposite of
+    /// pressed(): that is also false while a new press is still being debounced
+    /// or bouncing, when the switch may well be down.
+    bool confirmedUp() const { return confirmedUp_; }
+
 private:
     ButtonTiming timing_{};
 
     bool raw_ = false;
     bool debounced_ = false;
+    bool confirmedUp_ = false;
     uint32_t lastEdgeMillis_ = 0;
 
     uint32_t pressStartMillis_ = 0;

@@ -14,3 +14,6 @@
 {"ts":null,"trace":"jensen-pca-recovery","actor":"claude-code","event":"DEFECT_FOUND","ref":"9d35445","summary":"Pre-reset button press rejected only by summed dt."}
 {"ts":"2026-11-26T23:15:42Z","trace":"jensen-pca-recovery","actor":"claude-code","event":"COMMIT","ref":"115f8af","summary":"Fix for both defects."}
 {"ts":"2026-11-26T23:15:52Z","trace":"jensen-pca-recovery","actor":"claude-code","event":"ISSUE_FILED","ref":"Jensen-prosthetics#11","summary":"Pre-existing dt double counting in loop()."}
+{"ts":"2026-12-03T15:20:57Z","trace":"jensen-pca-recovery","actor":"lead","event":"REVIEW_VERDICT","ref":"Jensen-prosthetics#12 @ 5fbd195","summary":"REQUEST CHANGES: reset during debounce counts as a release."}
+{"ts":"2026-12-03T15:27:07Z","trace":"jensen-pca-recovery","actor":"lead","event":"TEST","ref":"Jensen-prosthetics#12 @ 5fbd195","summary":"Reproduced on host with the real recogniser and controller."}
+{"ts":null,"trace":"jensen-pca-recovery","actor":"claude-code","event":"FIX_APPLIED","ref":"button_gestures, hand_controller","summary":"Consent now needs a confirmed release; failing tests first."}
