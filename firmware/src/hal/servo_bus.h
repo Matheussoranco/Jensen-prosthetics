@@ -14,7 +14,9 @@
 // defaults and still acknowledges its address. poll() therefore reads the
 // registers back; on finding them lost it cuts torque, configures the chip
 // again with every output off, and reports a reset once. Whether the hand may
-// then be energised is the control core's decision, not this class's.
+// then be energised is the control core's decision, not this class's. A bus
+// that drops, or keeps refusing a channel's writes, is reported once through
+// takeOutage() even if poll() has recovered it in the meantime.
 #pragma once
 
 #include <Adafruit_PWMServoDriver.h>
@@ -43,6 +45,8 @@ public:
     bool resetPending() const { return resetPending_; }
     /// True once per detected reset (however many polls it took to recover).
     bool takeReset();
+    /// True once after the bus was marked unhealthy.
+    bool takeOutage();
 
     void setRailEnabled(bool enabled);
     void setOutputEnabled(bool enabled);
@@ -60,6 +64,7 @@ private:
     bool readRegister(uint8_t reg, uint8_t& value);
     /// False when the chip cannot be read; `holds` is meaningful only if true.
     bool readConfiguration(bool& holds);
+    void markUnhealthy();
     /// Wakes the chip, sets the frame rate and turns every output off.
     bool configure();
 
@@ -73,6 +78,9 @@ private:
     /// Last value written per channel, so unchanged channels are not re-sent
     /// over I2C every control tick.
     uint16_t lastMicros_[16] = {0};
+    /// Consecutive refused writes per channel.
+    uint8_t failedWrites_[16] = {0};
+    bool outagePending_ = false;
 };
 
 }  // namespace jensen

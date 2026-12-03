@@ -52,6 +52,13 @@ produce an overall `PASS`:
   that does not would leave the hand unpowered.
   `PENDING`.
 
+- **Waiting for the wearer:** on hardware, confirm that switch-on, `reboot`, a
+  watchdog reset, a dip on the 5 V rail and a momentary SDA or SCL disconnection
+  each leave the hand limp until the wearer acts, and that no servo moves before
+  that. Record what `esp_reset_reason()` reports for the rail dips: that is what
+  would be needed to consider letting an ordinary switch-on skip the wait.
+  `PENDING`.
+
 ## Bench validation
 
 Work on an unloaded, restrained hand with an accessible emergency power cut.
@@ -59,7 +66,8 @@ Use a current-limited bench supply for endpoint and stall work.
 
 ### Servo endpoints
 
-Run `cal digit <name>` as described in `firmware/README.md`. For thumb flexion,
+Resume the hand after switching it on, then run `cal digit <name>` as described
+in `firmware/README.md`. For thumb flexion,
 index, middle, ring, and pinky, record both saved endpoints and confirm visible
 clearance at both mechanical limits. The verifier requires at least 200 µs of
 usable electrical travel and a clearance pass; it does not decide whether a

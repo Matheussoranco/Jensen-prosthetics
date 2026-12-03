@@ -242,7 +242,7 @@ void SerialCli::handleLine(char* line) {
         }
         out_->printf("grip %s\r\n", GripLibrary::name(hand_->grip()));
         if (hand_->modes().awaitingWearer()) {
-            out_->println(F("grip unchanged: servo driver was reset; resume first"));
+            out_->println(F("grip unchanged: the hand is waiting for the wearer; resume first"));
         }
 
     } else if (equals(command, "pattern")) {
@@ -369,8 +369,7 @@ void SerialCli::handleLine(char* line) {
         hand_->park(enabled);
         out_->printf("park %s\r\n", hand_->modes().mode() == ControlMode::SafeTorqueOff ? "on" : "off");
         if (!enabled && hand_->modes().awaitingWearer()) {
-            out_->println(F("servo driver was reset: the wearer resumes with a very long "
-                            "button press or the display"));
+            out_->println(F("the wearer resumes with a very long button press or the display"));
         }
 
     } else if (equals(command, "open")) {
@@ -687,8 +686,7 @@ void SerialCli::beginDigitCalibration(const char* digitName) {
         return;
     }
     if (hand_->modes().awaitingWearer() || servos_->resetPending()) {
-        out_->println(F("calibration blocked: servo driver was reset; "
-                        "the wearer must resume first"));
+        out_->println(F("calibration blocked: the wearer must resume the hand first"));
         return;
     }
     wasParkedBeforeCalibration_ = hand_->modes().mode() == ControlMode::SafeTorqueOff;
@@ -888,6 +886,12 @@ void SerialCli::printStatus() {
     out_->printf("driver    %lu reset(s) since boot%s\r\n",
                  static_cast<unsigned long>(t.servoResetCount),
                  t.awaitingWearer ? ", limp until the wearer resumes" : "");
+    if (t.awaitingWearer) {
+        out_->printf("waiting   %s\r\n",
+                     t.waitReason == WearerWait::ServoReset ? "servo driver was reset"
+                     : t.waitReason == WearerWait::BusOutage ? "servo bus dropped"
+                                                             : "restart or power-on");
+    }
     out_->printf("loop      %.2f ms, %lu iterations, up %lu s\r\n",
                  static_cast<double>(t.loopSeconds * 1000.0f),
                  static_cast<unsigned long>(t.loopCount),

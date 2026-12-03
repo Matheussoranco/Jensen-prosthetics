@@ -35,8 +35,8 @@ struct HandInputs {
     float batteryVolts = 0.0f;
 
     ButtonEvent button = ButtonEvent::None;
-    /// The switch is confirmed up (ButtonGestures::confirmedUp). After a
-    /// servo-driver reset a button press only counts once this has been seen.
+    /// The switch is confirmed up (ButtonGestures::confirmedUp). While the
+    /// hand waits for the wearer, a press only counts once this has been seen.
     /// Defaults to false so that an input nobody wires up never grants consent.
     bool buttonReleased = false;
 
@@ -96,6 +96,14 @@ struct DigitTelemetry {
     bool released = false;
 };
 
+/// Why the hand is waiting for the wearer before it may energise.
+enum class WearerWait : uint8_t {
+    None = 0,
+    Boot,       ///< the controller started: power-on or any restart
+    ServoReset, ///< the PCA9685 lost its configuration
+    BusOutage,  ///< the servo bus dropped while the PCA9685 kept its settings
+};
+
 /// Read-only snapshot for the Nextion display and the serial CLI.
 struct HandTelemetry {
     ControlMode mode = ControlMode::Boot;
@@ -135,8 +143,9 @@ struct HandTelemetry {
     bool contact = false;
     uint32_t slipCount = 0;
 
-    /// The servo driver was reset: the hand is limp until the wearer acts.
+    /// The hand is limp until the wearer acts, and why.
     bool awaitingWearer = false;
+    WearerWait waitReason = WearerWait::None;
     /// Driver resets seen since boot.
     uint32_t servoResetCount = 0;
 

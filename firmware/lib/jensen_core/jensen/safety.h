@@ -32,6 +32,9 @@ enum FaultFlag : uint16_t {
     /// set: the mode machine holds the hand, and a severe fault would block
     /// the very gesture that releases it.
     kFaultServoReset = 1u << 10,
+    /// The servo bus dropped and came back; limp until the wearer acts. Not
+    /// severe, for the same reason as kFaultServoReset.
+    kFaultServoOutage = 1u << 11,
 };
 
 struct BatteryConfig {

@@ -29,6 +29,7 @@ void run(const char* name, void (*body)()) {
     Adafruit_I2CDevice::rejectFullOffChannel = -1;
     Adafruit_I2CDevice::rejectChannel = -1;
     Adafruit_I2CDevice::failReads = false;
+    TwoWire::failRequests = 0;
     failed = false;
     body();
     ++tests;
@@ -134,6 +135,52 @@ void pulse_counts_match_the_library_across_the_servo_range() {
         if (fake::chip().channelOffCount(0) != countsFor(us)) ++differences;
     }
     CHECK(differences == 0);
+}
+
+void one_failed_register_read_is_not_an_outage() {
+    jensen::ServoBus bus;
+    startDriving(bus);
+    TwoWire::failRequests = 1;
+    CHECK(bus.poll());
+    CHECK(!bus.takeOutage());
+}
+
+void an_outage_is_reported_once_even_after_recovery() {
+    jensen::ServoBus bus;
+    startDriving(bus);
+    fake::chip().present = false;
+    CHECK(!bus.poll());
+    fake::chip().present = true;
+    CHECK(bus.poll());  // recovered before anyone looked
+    CHECK(bus.takeOutage());
+    CHECK(!bus.takeOutage());
+}
+
+void a_channel_that_keeps_refusing_writes_is_an_outage() {
+    jensen::ServoBus bus;
+    startDriving(bus);
+    Adafruit_I2CDevice::rejectChannel = 0;
+    bus.write(0, 1700);
+    bus.write(0, 1700);
+    CHECK(bus.healthy());
+    bus.write(0, 1700);
+    CHECK(!bus.healthy());
+    CHECK(bus.takeOutage());
+}
+
+void refused_writes_with_a_success_between_are_not_an_outage() {
+    jensen::ServoBus bus;
+    startDriving(bus);
+    for (int round = 0; round < 4; ++round) {
+        Adafruit_I2CDevice::rejectChannel = 0;
+        bus.write(0, 1700);
+        bus.write(0, 1700);
+        Adafruit_I2CDevice::rejectChannel = -1;
+        bus.write(0, 1700);
+        bus.write(0, 1500);
+    }
+    CHECK(bus.healthy());
+    CHECK(!bus.takeOutage());
 }
 
 void a_healthy_poll_changes_nothing() {
@@ -327,6 +374,10 @@ int main() {
     RUN(a_rejected_release_is_sent_again);
     RUN(a_failed_register_read_does_not_change_the_pulse);
     RUN(pulse_counts_match_the_library_across_the_servo_range);
+    RUN(one_failed_register_read_is_not_an_outage);
+    RUN(an_outage_is_reported_once_even_after_recovery);
+    RUN(a_channel_that_keeps_refusing_writes_is_an_outage);
+    RUN(refused_writes_with_a_success_between_are_not_an_outage);
     std::printf("\n%d test(s), %d failed\n", tests, failures);
     return failures == 0 ? 0 : 1;
 }

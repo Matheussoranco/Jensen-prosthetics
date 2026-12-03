@@ -192,6 +192,7 @@ const char* faultName(FaultFlag flag) {
         case kFaultSensorRange:      return "sensor_range";
         case kFaultMotorStall:       return "motor_stall";
         case kFaultServoReset:       return "servo_reset";
+        case kFaultServoOutage:      return "servo_outage";
         case kFaultNone:             return "none";
         default:                     return "unknown";
     }
@@ -201,7 +202,7 @@ const char* SafetySupervisor::worstFaultName() const {
     // Ordered most to least severe.
     constexpr FaultFlag kOrder[] = {
         kFaultBatteryCritical, kFaultServoBus,       kFaultServoReset,
-        kFaultDigitCalibration,
+        kFaultServoOutage,     kFaultDigitCalibration,
         kFaultEmgCalibration,  kFaultOverForce,      kFaultSustainedLoad,
         kFaultMotorStall,      kFaultBatteryLow,      kFaultSensorRange,
         kFaultLoopOverrun,
