@@ -22,6 +22,6 @@ public:
     void setOscillatorFrequency(uint32_t frequency);
     void setPWMFreq(float frequency);
 
-    void setPWM(uint8_t channel, uint16_t on, uint16_t off);
+    uint8_t setPWM(uint8_t channel, uint16_t on, uint16_t off);
     uint8_t writeMicroseconds(uint8_t channel, uint16_t microseconds);
 };

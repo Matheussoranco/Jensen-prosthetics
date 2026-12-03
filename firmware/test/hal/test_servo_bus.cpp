@@ -25,6 +25,7 @@ bool failed = false;
 
 void run(const char* name, void (*body)()) {
     fake::chip() = fake::Pca9685Model{};
+    Adafruit_I2CDevice::rejectFullOffChannel = -1;
     failed = false;
     body();
     ++tests;
@@ -194,6 +195,47 @@ void a_failed_reconfiguration_is_retried_and_reported_once() {
     CHECK(runningConfiguration());
 }
 
+void a_failed_channel_off_keeps_recovery_unhealthy_until_retry() {
+    jensen::ServoBus bus;
+    startDriving(bus);
+    // Lose the operating mode without clearing the previous PWM registers.
+    const uint8_t sleeping[] = {0x00, 0x11};
+    fake::chip().write(sleeping, sizeof(sleeping));
+    Adafruit_I2CDevice::rejectFullOffChannel = 0;
+
+    CHECK(!bus.poll());
+    CHECK(!bus.healthy());
+    CHECK(bus.takeReset());
+    CHECK(runningConfiguration());  // mode/prescale alone cannot detect the failure
+    CHECK(!fake::chip().channelFullOff(0));
+    CHECK(!fake::chip().rail());
+    CHECK(!fake::chip().outputsEnabled());
+    CHECK(!bus.poll());
+    CHECK(!bus.takeReset());
+
+    Adafruit_I2CDevice::rejectFullOffChannel = -1;
+    CHECK(bus.poll());
+    CHECK(bus.healthy());
+    CHECK(everyChannelOff());
+    CHECK(!bus.takeReset());
+    CHECK(!fake::chip().rail());
+    CHECK(!fake::chip().outputsEnabled());
+}
+
+void a_failed_channel_off_during_begin_cannot_mark_healthy() {
+    jensen::ServoBus bus;
+    Adafruit_I2CDevice::rejectFullOffChannel = 6;
+    CHECK(!bus.begin());
+    CHECK(!bus.healthy());
+    CHECK(!fake::chip().rail());
+    CHECK(!fake::chip().outputsEnabled());
+
+    Adafruit_I2CDevice::rejectFullOffChannel = -1;
+    CHECK(bus.poll());
+    CHECK(bus.healthy());
+    CHECK(everyChannelOff());
+}
+
 void a_second_reset_is_reported_again() {
     jensen::ServoBus bus;
     startDriving(bus);
@@ -223,6 +265,8 @@ int main() {
     RUN(a_chip_that_appears_after_a_failed_boot_is_configured);
     RUN(a_chip_that_will_not_take_its_setup_is_never_healthy);
     RUN(a_failed_reconfiguration_is_retried_and_reported_once);
+    RUN(a_failed_channel_off_keeps_recovery_unhealthy_until_retry);
+    RUN(a_failed_channel_off_during_begin_cannot_mark_healthy);
     RUN(a_second_reset_is_reported_again);
     std::printf("\n%d test(s), %d failed\n", tests, failures);
     return failures == 0 ? 0 : 1;
