@@ -309,7 +309,9 @@ second, cuts torque, configures the chip again with every output off, and
 - the park button on the touch display, at least 1 s after.
 
 Grip changes, open/close and wrist commands are ignored while it waits, so
-resuming does not act on anything sent in the meantime.
+resuming does not act on anything sent in the meantime. Disabling the current
+grip keeps it selected until the next grip change. Endpoint settings (`side`,
+`load`, `defaults`, `set`) do still apply, and can change where the digits go.
 
 While the ESP32 stays up, nothing else resumes it: not the fault clearing,
 not muscle activity, not `park off` on the console. It buzzes the warning

@@ -134,7 +134,11 @@ void HandController::applyConfig(const HandConfig& config) {
     const GripId active = grips_.current();
     config_ = config;
     configureFromConfig();
-    if (grips_.enabled(active)) grips_.select(active);
+    if (grips_.enabled(active)) {
+        grips_.select(active);
+    } else if (modes_.awaitingWearer()) {
+        grips_.keep(active);  // resuming must not change posture
+    }
     blendFrom_ = grips_.current();
     blendTimer_ = blendDuration_;
 }

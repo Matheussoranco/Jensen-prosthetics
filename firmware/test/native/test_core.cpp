@@ -2101,6 +2101,45 @@ TEST(wrist_command_sent_while_limp_is_dropped) {
     CHECK(rig.hand.outputs().pulseUs[index(Digit::Wrist)] != before);
 }
 
+TEST(disabling_the_current_grip_while_limp_keeps_the_posture) {
+    Rig rig;
+    startRunning(rig);
+    rig.hand.selectGrip(GripId::LateralKey);
+    rig.run(4.0f, 3.0f, 3.0f);
+    uint16_t before[kDigitCount];
+    for (uint8_t i = 0; i < kDigitCount; ++i) before[i] = rig.hand.outputs().pulseUs[i];
+
+    reportReset(rig);
+    HandConfig changed = rig.hand.config();
+    changed.enabledGrips = static_cast<uint16_t>(
+        changed.enabledGrips & ~(1u << static_cast<uint8_t>(GripId::LateralKey)));
+    rig.hand.applyConfig(changed);  // "grip enable key off"
+    rig.hand.applyConfig(changed);  // and any later setting change
+    CHECK_EQ(static_cast<int>(rig.hand.grip()), static_cast<int>(GripId::LateralKey));
+    rig.run(5.0f, 3.0f, 3.0f);
+    rig.press(ButtonEvent::VeryLongPress);
+    rig.run(4.0f, 3.0f, 3.0f);
+    CHECK_EQ(modeOf(rig), kActive);
+    for (uint8_t i = 0; i < kDigitCount; ++i) CHECK_EQ(rig.hand.outputs().pulseUs[i], before[i]);
+
+    // Once resumed, cycling leaves the disabled grip and never returns to it.
+    for (int step = 0; step < 2 * static_cast<int>(kGripCount); ++step) {
+        rig.hand.nextGrip();
+        CHECK(rig.hand.grip() != GripId::LateralKey);
+    }
+}
+
+TEST(disabling_the_current_grip_while_running_still_switches) {
+    Rig rig;
+    startRunning(rig);
+    rig.hand.selectGrip(GripId::LateralKey);
+    HandConfig changed = rig.hand.config();
+    changed.enabledGrips = static_cast<uint16_t>(
+        changed.enabledGrips & ~(1u << static_cast<uint8_t>(GripId::LateralKey)));
+    rig.hand.applyConfig(changed);
+    CHECK(rig.hand.grip() != GripId::LateralKey);
+}
+
 TEST(press_already_under_way_when_the_reset_happens_does_not_wake_the_hand) {
     // The wearer was holding the button to PARK and the 4 s gesture completes
     // just after the reset.  It began before the hand went limp: not consent.
