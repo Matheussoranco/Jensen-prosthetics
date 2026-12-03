@@ -138,13 +138,17 @@ void ServoBus::setOutputEnabled(bool enabled) {
 void ServoBus::write(uint8_t channel, uint16_t microseconds) {
     if (channel >= 16 || !healthy_) return;
     if (microseconds == lastMicros_[channel]) return;
-    lastMicros_[channel] = microseconds;
 
-    if (microseconds == 0) {
-        driver_.setPWM(channel, 0, kFullOff);
-    } else {
-        driver_.writeMicroseconds(channel, microseconds);
-    }
+    // Not the library's writeMicroseconds(): it reads PRE_SCALE on every call,
+    // and a failed read turns into a pulse of about half the width asked for.
+    // kPrescale is the value poll() verifies on the chip.
+    const uint16_t off =
+        microseconds == 0
+            ? kFullOff
+            : pca9685PulseCounts(microseconds, board::kPca9685OscillatorHz, kPrescale);
+
+    // A write the chip did not take must be sent again on the next call.
+    lastMicros_[channel] = driver_.setPWM(channel, 0, off) == 0 ? microseconds : kUnknown;
 }
 
 void ServoBus::releaseAll() {
