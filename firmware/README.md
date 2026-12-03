@@ -78,6 +78,7 @@ firmware/
 │       ├── force.*           FSR conditioning and the grip-force loop
 │       ├── modes.*           operating-mode state machine
 │       ├── button_gestures.* click / double / long / very-long recognition
+│       ├── control_clock.h   when a control tick is due, and its measured dt
 │       ├── safety.*          battery, load guard, fault aggregation
 │       ├── calibration.*     guided electrode + bench servo calibration
 │       ├── hand_config.*     the persisted configuration struct
