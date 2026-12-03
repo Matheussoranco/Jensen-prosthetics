@@ -109,13 +109,18 @@ bool ServoBus::configure() {
     driver_.setOscillatorFrequency(board::kPca9685OscillatorHz);
     driver_.setPWMFreq(board::kServoFrequencyHz);
 
+    bool allChannelsOff = true;
     for (uint8_t channel = 0; channel < 16; ++channel) {
-        driver_.setPWM(channel, 0, kFullOff);
-        lastMicros_[channel] = 0;
+        if (driver_.setPWM(channel, 0, kFullOff) != 0) allChannelsOff = false;
     }
 
+    // MODE1 and PRE_SCALE do not tell us whether the output writes succeeded.
+    // Keep the bus unconfigured so the next poll retries with torque off.
     bool holds = false;
-    configured_ = readConfiguration(holds) && holds;
+    configured_ = allChannelsOff && readConfiguration(holds) && holds;
+    if (configured_) {
+        for (uint16_t& value : lastMicros_) value = 0;
+    }
     return configured_;
 }
 

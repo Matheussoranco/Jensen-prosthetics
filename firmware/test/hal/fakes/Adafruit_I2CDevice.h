@@ -10,12 +10,19 @@
 
 class Adafruit_I2CDevice {
 public:
+    // Simulate a rejected data write without changing register readback.
+    static inline int rejectFullOffChannel = -1;
+
     Adafruit_I2CDevice(uint8_t, TwoWire*) {}
 
     bool begin(bool = true) { return fake::chip().present; }
 
     bool write(const uint8_t* buffer, size_t length) {
         if (!fake::chip().present) return false;
+        if (rejectFullOffChannel >= 0 && length == 5 &&
+            buffer[0] == 0x06 + 4 * rejectFullOffChannel && buffer[4] == 0x10) {
+            return false;
+        }
         fake::chip().write(buffer, length);
         return true;
     }
