@@ -1294,7 +1294,17 @@ struct Rig {
     HandInputs in;
     int sample = 0;
 
+    /// Switch on and resume, as a wearer does. The hand is left energised
+    /// unless a fault or a failed self-test forbids it.
     void reset(const HandConfig& config) {
+        powerOn(config);
+        run(0.5f, 3.0f, 3.0f);  // self-test
+        run(1.2f, 3.0f, 3.0f);  // long enough for a tap to be deliberate
+        hand.acknowledgeWearerWait();
+    }
+
+    /// Switch on and stop there: the hand is waiting for the wearer.
+    void powerOn(const HandConfig& config) {
         hand.begin(config);
         in = HandInputs{};
         in.batteryVolts = 8.0f;
@@ -1446,6 +1456,10 @@ TEST(controller_servo_bus_failure_parks_the_hand) {
     CHECK(rig.hand.telemetry().faults & kFaultServoBus);
 
     rig.in.servoBusOk = true;
+    rig.run(1.2f, 3.0f, 3.0f);
+    CHECK_EQ(static_cast<int>(rig.hand.telemetry().mode),
+             static_cast<int>(ControlMode::SafeTorqueOff));
+    CHECK(rig.hand.acknowledgeWearerWait());
     rig.run(0.1f, 3.0f, 3.0f);
     CHECK_EQ(static_cast<int>(rig.hand.telemetry().mode), static_cast<int>(ControlMode::Active));
 }
@@ -1849,8 +1863,11 @@ TEST(controller_severe_fault_wins_over_concurrent_button_press_and_recovers) {
     CHECK_FALSE(rig.hand.outputs().servoRailEnabled);
     for (uint8_t i = 0; i < kDigitCount; ++i) CHECK_EQ(rig.hand.outputs().pulseUs[i], 0);
 
-    // Restoring bus health returns cleanly to Active.
+    // Restoring bus health does not move the hand; the wearer does.
     rig.in.servoBusOk = true;
+    rig.run(1.2f, 3.0f, 3.0f);
+    CHECK_FALSE(rig.hand.outputs().servoRailEnabled);
+    CHECK(rig.hand.acknowledgeWearerWait());
     rig.run(0.1f, 3.0f, 3.0f);
     CHECK_EQ(static_cast<int>(rig.hand.telemetry().mode), static_cast<int>(ControlMode::Active));
     CHECK_EQ(rig.hand.telemetry().faults & kFaultServoBus, 0);
@@ -2184,12 +2201,16 @@ TEST(wearer_cannot_resume_into_a_dead_bus) {
     rig.in.servoBusOk = false;
     rig.run(5.0f, 3.0f, 3.0f);
     rig.press(ButtonEvent::VeryLongPress);
-    CHECK_FALSE(rig.hand.acknowledgeServoReset());
+    CHECK_FALSE(rig.hand.acknowledgeWearerWait());
     CHECK(isLimp(rig));
     rig.in.servoBusOk = true;
     rig.run(1.0f, 3.0f, 3.0f);
     CHECK(isLimp(rig));  // recovery alone is still not enough
-    rig.press(ButtonEvent::VeryLongPress);
+    rig.press(ButtonEvent::VeryLongPress);  // this hold began on a dead bus
+    rig.run(0.2f, 3.0f, 3.0f);
+    CHECK(isLimp(rig));
+    rig.run(3.0f, 3.0f, 3.0f);
+    rig.press(ButtonEvent::VeryLongPress);  // this one began after it returned
     rig.run(0.2f, 3.0f, 3.0f);
     CHECK_EQ(modeOf(rig), kActive);
 }
@@ -2197,12 +2218,12 @@ TEST(wearer_cannot_resume_into_a_dead_bus) {
 TEST(display_acknowledgement_has_its_own_short_guard) {
     Rig rig;
     startRunning(rig);
-    CHECK_FALSE(rig.hand.acknowledgeServoReset());  // nothing to acknowledge
+    CHECK_FALSE(rig.hand.acknowledgeWearerWait());  // nothing to acknowledge
     reportReset(rig);
     rig.run(0.3f, 3.0f, 3.0f);
-    CHECK_FALSE(rig.hand.acknowledgeServoReset());  // a tap already in flight
+    CHECK_FALSE(rig.hand.acknowledgeWearerWait());  // a tap already in flight
     rig.run(1.0f, 3.0f, 3.0f);
-    CHECK(rig.hand.acknowledgeServoReset());
+    CHECK(rig.hand.acknowledgeWearerWait());
     rig.run(0.2f, 3.0f, 3.0f);
     CHECK_EQ(modeOf(rig), kActive);
 }
@@ -2260,18 +2281,223 @@ TEST(reset_does_not_override_a_failed_self_test) {
     reportReset(rig);
     rig.run(5.0f, 3.0f, 3.0f);
     rig.press(ButtonEvent::VeryLongPress);
-    CHECK_FALSE(rig.hand.acknowledgeServoReset());
+    CHECK_FALSE(rig.hand.acknowledgeWearerWait());
     CHECK(isLimp(rig));
 }
 
-TEST(a_new_boot_clears_the_reset_latch) {
+namespace {
+
+enum class Interrupt { BusDropMidTest, BusDownFromFirstTick, ParkMidTest };
+
+/// Boots, interrupts the 0.4 s self-test, then gives the hand every chance to
+/// be resumed. Returns whether consent was accepted.
+bool resumesAfterInterruptedBoot(Rig& rig, const HandConfig& config, Interrupt how) {
+    rig.powerOn(config);
+    if (how == Interrupt::BusDownFromFirstTick) {
+        rig.in.servoBusOk = false;
+        rig.run(1.0f, 3.0f, 3.0f);
+    } else {
+        rig.run(0.1f, 3.0f, 3.0f);
+        if (how == Interrupt::ParkMidTest) {
+            rig.press(ButtonEvent::VeryLongPress);
+        } else {
+            rig.in.servoBusOk = false;
+            rig.run(0.02f, 3.0f, 3.0f);
+        }
+    }
+    rig.in.servoBusOk = true;
+    rig.run(1.2f, 3.0f, 3.0f);
+    return rig.hand.acknowledgeWearerWait();
+}
+
+}  // namespace
+
+TEST(an_interrupted_boot_with_an_invalid_config_never_resumes) {
+    HandConfig config = calibratedConfig();
+    config.magic = 0;
+    for (Interrupt how : {Interrupt::BusDropMidTest, Interrupt::BusDownFromFirstTick,
+                          Interrupt::ParkMidTest}) {
+        Rig rig;
+        CHECK_FALSE(resumesAfterInterruptedBoot(rig, config, how));
+        rig.run(5.0f, 3.0f, 3.0f);
+        rig.press(ButtonEvent::VeryLongPress);
+        rig.run(0.2f, 3.0f, 3.0f);
+        CHECK(isLimp(rig));
+    }
+}
+
+TEST(an_interrupted_boot_with_a_valid_config_resumes_after_a_clean_self_test) {
+    for (Interrupt how : {Interrupt::BusDropMidTest, Interrupt::BusDownFromFirstTick,
+                          Interrupt::ParkMidTest}) {
+        Rig rig;
+        CHECK(resumesAfterInterruptedBoot(rig, calibratedConfig(), how));
+        rig.run(0.2f, 3.0f, 3.0f);
+        CHECK_EQ(modeOf(rig), kActive);
+    }
+}
+
+TEST(modes_consent_needs_a_passed_self_test) {
+    ModeMachine modes;
+    modes.reset();
+    modes.dispatch(SystemEvent::AwaitWearer);
+    modes.update(0.01f, false);  // Boot -> SelfTest
+    modes.setFaults(true, true);  // cuts the self-test short
+    modes.setFaults(false, false);
+    CHECK_FALSE(modes.releaseByWearer());
+    modes.dispatch(SystemEvent::SelfTestPassed);
+    CHECK_EQ(static_cast<int>(modes.mode()), static_cast<int>(ControlMode::SafeTorqueOff));
+    CHECK(modes.releaseByWearer());
+}
+
+TEST(a_new_boot_forgets_the_reset_but_still_waits) {
     Rig rig;
     startRunning(rig);
     reportReset(rig);
-    startRunning(rig);  // begin() again
-    CHECK_FALSE(rig.hand.telemetry().awaitingWearer);
+    rig.powerOn(calibratedConfig());  // begin() again
+    rig.run(1.0f, 3.0f, 3.0f);
+    CHECK(rig.hand.telemetry().waitReason == WearerWait::Boot);
     CHECK_EQ(rig.hand.telemetry().servoResetCount, 0u);
+    CHECK_FALSE(rig.hand.telemetry().faults & kFaultServoReset);
+    CHECK(isLimp(rig));
+}
+
+// =============================================================================
+// Every boot and every bus outage waits for the wearer (#9).
+// =============================================================================
+
+TEST(a_boot_stays_limp_whatever_the_muscles_and_commands_do) {
+    Rig rig;
+    rig.powerOn(calibratedConfig());
+    rig.run(1.0f, 3.0f, 3.0f);
+    const GripId initial = rig.hand.grip();
+    rig.hand.park(false);
+    rig.hand.commandAperture(1.0f);
+    rig.hand.nextGrip();
+    rig.press(ButtonEvent::Click);
+    rig.run(30.0f, 400.0f, 3.0f);
+    CHECK(isLimp(rig));
+    CHECK(rig.hand.telemetry().waitReason == WearerWait::Boot);
+    CHECK_EQ(static_cast<int>(rig.hand.grip()), static_cast<int>(initial));
+    CHECK_EQ(rig.hand.telemetry().faults, 0);  // waiting at switch-on is not a fault
+}
+
+TEST(a_very_long_press_after_boot_energises_the_hand) {
+    Rig rig;
+    rig.powerOn(calibratedConfig());
+    rig.run(0.5f, 3.0f, 3.0f);
+    rig.run(4.1f, 3.0f, 3.0f);
+    rig.press(ButtonEvent::VeryLongPress);
+    rig.run(0.1f, 3.0f, 3.0f);
+    CHECK_EQ(modeOf(rig), kActive);
+    CHECK(rig.hand.telemetry().waitReason == WearerWait::None);
     CHECK(rig.hand.outputs().servoRailEnabled);
+}
+
+TEST(a_button_held_from_power_on_does_not_energise_the_hand) {
+    Rig rig;
+    rig.powerOn(calibratedConfig());
+    rig.in.buttonReleased = false;
+    rig.run(6.0f, 3.0f, 3.0f);
+    rig.press(ButtonEvent::VeryLongPress);
+    rig.run(0.1f, 3.0f, 3.0f);
+    CHECK(isLimp(rig));
+}
+
+TEST(a_bus_outage_stays_limp_after_the_bus_returns) {
+    Rig rig;
+    startRunning(rig);
+    rig.in.servoBusOk = false;
+    rig.press(ButtonEvent::None);  // one tick is enough
+    rig.in.servoBusOk = true;
+    rig.run(10.0f, 400.0f, 3.0f);
+    CHECK(isLimp(rig));
+    CHECK(rig.hand.telemetry().waitReason == WearerWait::BusOutage);
+    CHECK(rig.hand.telemetry().faults & kFaultServoOutage);
+    CHECK_EQ(rig.hand.telemetry().servoResetCount, 0u);
+    CHECK(rig.hand.acknowledgeWearerWait());
+    rig.run(0.1f, 3.0f, 3.0f);
+    CHECK_EQ(modeOf(rig), kActive);
+    CHECK_EQ(rig.hand.telemetry().faults, 0);
+}
+
+namespace {
+
+void oneBadBusTick(Rig& rig) {
+    rig.in.servoBusOk = false;
+    rig.press(ButtonEvent::None);
+    rig.in.servoBusOk = true;
+}
+
+}  // namespace
+
+TEST(a_second_outage_restarts_the_consent_window) {
+    Rig rig;
+    startRunning(rig);
+    oneBadBusTick(rig);
+    rig.run(2.0f, 3.0f, 3.0f);
+    oneBadBusTick(rig);
+    rig.run(0.02f, 3.0f, 3.0f);
+    CHECK_FALSE(rig.hand.acknowledgeWearerWait());  // a tap meant for the first one
+    CHECK(isLimp(rig));
+    rig.run(1.2f, 3.0f, 3.0f);
+    CHECK(rig.hand.acknowledgeWearerWait());
+}
+
+TEST(a_button_gesture_spanning_a_second_outage_is_refused) {
+    Rig rig;
+    startRunning(rig);
+    oneBadBusTick(rig);
+    rig.run(1.0f, 3.0f, 3.0f);
+    rig.in.buttonReleased = false;  // the wearer starts holding
+    rig.run(1.0f, 3.0f, 3.0f);
+    oneBadBusTick(rig);
+    rig.run(5.0f, 3.0f, 3.0f);  // still the same hold
+    rig.press(ButtonEvent::VeryLongPress);
+    rig.run(0.1f, 3.0f, 3.0f);
+    CHECK(isLimp(rig));
+
+    rig.in.buttonReleased = true;
+    rig.run(0.2f, 3.0f, 3.0f);
+    rig.in.buttonReleased = false;
+    rig.run(4.1f, 3.0f, 3.0f);
+    rig.press(ButtonEvent::VeryLongPress);
+    rig.run(0.1f, 3.0f, 3.0f);
+    CHECK_FALSE(rig.hand.telemetry().awaitingWearer);
+}
+
+TEST(a_bus_still_down_does_not_run_down_the_consent_window) {
+    Rig rig;
+    startRunning(rig);
+    rig.in.servoBusOk = false;
+    rig.run(5.0f, 3.0f, 3.0f);
+    CHECK_FALSE(rig.hand.acknowledgeWearerWait());
+    rig.in.servoBusOk = true;
+    rig.run(0.02f, 3.0f, 3.0f);
+    CHECK_FALSE(rig.hand.acknowledgeWearerWait());
+    rig.run(1.2f, 3.0f, 3.0f);
+    CHECK(rig.hand.acknowledgeWearerWait());
+}
+
+TEST(an_outage_during_a_reset_wait_restarts_the_window) {
+    Rig rig;
+    startRunning(rig);
+    reportReset(rig);
+    rig.run(2.0f, 3.0f, 3.0f);
+    oneBadBusTick(rig);
+    rig.run(0.02f, 3.0f, 3.0f);  // the bus fault itself is gone again
+    CHECK_FALSE(rig.hand.acknowledgeWearerWait());
+    CHECK(rig.hand.telemetry().waitReason == WearerWait::ServoReset);
+}
+
+TEST(a_reset_found_after_an_outage_is_reported_as_a_reset) {
+    Rig rig;
+    startRunning(rig);
+    rig.in.servoBusOk = false;
+    rig.run(0.5f, 3.0f, 3.0f);
+    rig.in.servoBusOk = true;
+    reportReset(rig);
+    CHECK(rig.hand.telemetry().waitReason == WearerWait::ServoReset);
+    CHECK_FALSE(rig.hand.telemetry().faults & kFaultServoOutage);
 }
 
 TEST(pca9685_configuration_check_recognises_a_reset_chip) {

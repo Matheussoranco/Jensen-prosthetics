@@ -22,8 +22,15 @@ public:
         return 0;
     }
 
+    /// Simulate this many register reads returning nothing.
+    static inline int failRequests = 0;
+
     uint8_t requestFrom(uint8_t, uint8_t quantity) {
         available_ = fake::chip().present ? quantity : 0;
+        if (failRequests > 0) {
+            --failRequests;
+            available_ = 0;
+        }
         return available_;
     }
     int read() {

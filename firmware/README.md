@@ -203,7 +203,8 @@ not usable endpoints. Establishing the real ones is the first job.
 
 ### 5.1 Servo endpoints — once per digit, per hand
 
-With the tendons fitted and the hand supported so nothing is loaded:
+With the tendons fitted and the hand supported so nothing is loaded, switch on,
+resume the hand (very long press, see *When the hand waits for you*), then:
 
 ```
 jensen> cal digit index
@@ -291,41 +292,62 @@ calibration is saved to NVS immediately.
 | click | next grasp pattern |
 | double click | hold / release (freeze the hand where it is) |
 | long press, 1.2 s | start electrode calibration |
-| very long press, 4 s | park the hand (limp) / wake it up, also after a servo-driver reset |
+| very long press, 4 s | park the hand (limp) / wake it up, also while it waits for you |
 
 Holding past 1.2 s starts calibration and buzzes; carrying on to 4 s escalates
 to parking, which aborts that calibration. The escalation is deliberate — a
 long hold on the only reachable button has to end with the hand going limp.
 
-### After a servo-driver reset
+### When the hand waits for you
 
-If the PCA9685 loses its logic supply, even briefly, it comes back asleep and
-forgets its configuration. The firmware notices within about a quarter of a
-second, cuts torque, configures the chip again with every output off, and
-**leaves the hand limp until the wearer acts**:
+The hand never energises on its own after something interrupted it. It stays
+limp until the wearer acts:
+
+| Reason | What `status` says | Fault shown |
+|:-------|:-------------------|:------------|
+| the controller started: switch-on, brownout, watchdog, `reboot` | `restart or power-on` | none |
+| the PCA9685 lost its configuration, typically by losing logic power | `servo driver was reset` | `servo_reset` |
+| the servo bus dropped, or kept refusing a channel's writes | `servo bus dropped` | `servo_outage` |
+
+**So every switch-on needs one deliberate act before the hand moves:**
 
 - a very long press on the button, started after the hand went limp (a button
-  already held, or just going down, when it went limp must be let go first), or
+  already held, or just going down, when it went limp must be let go first;
+  the same applies to a button held while switching on), or
 - the park button on the touch display, at least 1 s after.
 
-Grip changes, open/close and wrist commands are ignored while it waits, so
-resuming does not act on anything sent in the meantime. Disabling the current
-grip keeps it selected until the next grip change. Endpoint settings (`side`,
-`load`, `defaults`, `set`) do still apply, and can change where the digits go.
+A press counts once the hand has been limp for the length of the press, so
+right after switch-on that means holding for 4 s once the LED shows SOS.
 
-While the ESP32 stays up, nothing else resumes it: not the fault clearing,
-not muscle activity, not `park off` on the console. It buzzes the warning
-cue, the LED shows SOS and the fault is `servo_reset` (while the bus is still
-unreachable the display names that first, as `servo_bus`). The chip keeps
-being checked while the hand waits, and `status` shows how many resets have
+Nothing resumes a hand whose boot self-test has not passed. A bus fault or a
+park during boot delays the test until the bus has been good for 0.4 s without a
+break; an invalid configuration then fails it until the next restart.
+
+If the bus drops while the hand is already waiting, the count starts again: wait
+for it to return, let go of the button, then press. The same times apply from the
+moment it is back.
+
+Grip changes, open/close and wrist commands are ignored while it waits, so
+resuming does not act on anything sent in the meantime. After a driver reset or
+a bus outage, disabling the current grip keeps it selected until the next grip
+change. Endpoint settings (`side`, `load`, `defaults`, `set`) do still apply,
+and can change where the digits go. `cal digit` is refused until you resume, and
+whenever the servo bus is down or has just dropped.
+
+Nothing else resumes it: not the fault clearing, not muscle activity, not
+`park off` on the console. The LED shows SOS. A driver reset or a bus outage
+also buzzes the warning cue, and while the bus is still unreachable the display
+names that first, as `servo_bus`. `status` shows how many driver resets have
 happened since boot.
 
-**Limit:** the wait is held in RAM. If the ESP32 restarts as well (a deeper
-power dip on the shared 5 V rail, the watchdog, `reboot`), the hand starts
-normally and energises after its self-test without waiting for the wearer.
+A driver reset is noticed within about a quarter of a second. A bus that does
+not answer is read twice before it is called an outage, and three refused
+writes in a row on one channel count as one.
 
-An I2C outage in which the chip kept its configuration is not a reset: the
-hand is limp while the bus is away and resumes by itself when it returns.
+Every boot waits, rather than only the unexpected ones, because the firmware
+cannot yet tell them apart with confidence: a deep dip on the shared 5 V rail
+may be reported as an ordinary power-on. Narrowing this would need bench
+measurements of what the ESP32 reports, which do not exist.
 
 ### Co-contraction
 
@@ -396,7 +418,7 @@ pattern ...                configure sites and train direct grip patterns
 grip [next|prev|<name>]    select a grasp pattern
 grip enable <name> on|off  add or remove a pattern from the cycle
 hold [on|off]              freeze the hand
-park [on|off]              safe torque off / wake up (not after a driver reset)
+park [on|off]              safe torque off / wake up (not while the hand waits)
 open | close               direct aperture command
 aperture <0..1>            direct aperture command
 wrist <0..1>               wrist rotator, 0.5 is neutral
@@ -480,10 +502,10 @@ The design assumptions worth knowing before relying on this:
 - **Severe faults park the hand**: critical battery, servo bus lost, no valid
   servo calibration. Warning faults (battery low, uncalibrated electrodes,
   sustained load) leave it working and tell the user.
-- **A reset servo driver leaves the hand limp until the wearer acts.** See
-  *After a servo-driver reset* above. Detection is by reading the chip's
-  registers back every 250 ms, so up to that long passes unnoticed, during
-  which a reset chip emits no pulses.
+- **Nothing energises the hand but the wearer** after a restart, a servo-driver
+  reset or a bus outage. See *When the hand waits for you* above. A reset is
+  found by reading the chip's registers back every 250 ms, so up to that long
+  passes unnoticed, during which a reset chip emits no pulses.
 - **A user-parked hand stays parked.** A fault appearing and clearing does not
   silently re-energise servos the wearer switched off.
 - **The hand cannot be re-energised into a severe fault.**

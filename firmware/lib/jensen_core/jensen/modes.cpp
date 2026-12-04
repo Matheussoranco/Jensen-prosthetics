@@ -25,6 +25,7 @@ void ModeMachine::reset() {
     severeFault_ = false;
     userParked_ = false;
     selfTestFailed_ = false;
+    selfTestPassed_ = false;
     awaitingWearer_ = false;
     idleTimer_ = 0.0f;
 }
@@ -32,7 +33,7 @@ void ModeMachine::reset() {
 bool ModeMachine::releaseByWearer() {
     changed_ = false;
     if (!awaitingWearer_ || mode_ != ControlMode::SafeTorqueOff || severeFault_ ||
-        selfTestFailed_) {
+        !selfTestPassed_) {
         return false;
     }
     awaitingWearer_ = false;
@@ -62,8 +63,8 @@ void ModeMachine::setFaults(bool anyFault, bool severeFault) {
     }
 
     // A severe fault that clears should hand control back — unless the user
-    // parked the hand deliberately, the boot self-test failed or the servo
-    // driver was reset, in which case it stays in SafeTorqueOff.
+    // parked the hand deliberately, the boot self-test failed or the hand is
+    // waiting for the wearer, in which case it stays in SafeTorqueOff.
     if (mode_ == ControlMode::SafeTorqueOff && !userParked_ && !selfTestFailed_ &&
         !awaitingWearer_) {
         transition(anyFault_ ? ControlMode::Fault : ControlMode::Active);
@@ -84,7 +85,7 @@ void ModeMachine::dispatch(ButtonEvent event) {
             // The only control that works in every state — the user must
             // always be able to make the hand go limp.
             if (mode_ == ControlMode::SafeTorqueOff) {
-                // Waiting after a driver reset is released only through
+                // Waiting for the wearer is released only through
                 // releaseByWearer(): this event also arrives from park(),
                 // which software sends on its own.
                 if (severeFault_ || selfTestFailed_ || awaitingWearer_) {
@@ -133,8 +134,11 @@ void ModeMachine::dispatch(SystemEvent event) {
     changed_ = false;
     switch (event) {
         case SystemEvent::SelfTestPassed:
+            if (selfTestSettled()) return;
+            selfTestPassed_ = true;
+            // A test that was cut short passes from SafeTorqueOff and stays
+            // there; setFaults() and the wearer decide what happens next.
             if (mode_ == ControlMode::Boot || mode_ == ControlMode::SelfTest) {
-                selfTestFailed_ = false;
                 if (awaitingWearer_) {
                     transition(ControlMode::SafeTorqueOff);
                 } else {
@@ -143,7 +147,7 @@ void ModeMachine::dispatch(SystemEvent event) {
             }
             return;
 
-        case SystemEvent::ServoDriverReset:
+        case SystemEvent::AwaitWearer:
             awaitingWearer_ = true;
             // During boot the self-test still has to run; it ends limp.
             if (mode_ != ControlMode::Boot && mode_ != ControlMode::SelfTest) {

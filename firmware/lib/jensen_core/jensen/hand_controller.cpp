@@ -24,9 +24,9 @@ constexpr float kRelaxRate = 0.6f;
 
 constexpr float kSelfTestSeconds = 0.4f;
 
-/// After a servo-driver reset, how long the hand must already have been limp
-/// for a gesture to count as consent.  A button press must also have been
-/// preceded by the switch being seen up since the reset, which is what stops
+/// While the hand waits for the wearer, how long it must already have been
+/// limp for a gesture to count as consent.  A button press must also have been
+/// preceded by the switch being seen up since the wait began, which is what stops
 /// someone already holding it to park from waking the hand; the time is a
 /// second line, and summed dt is not exact enough to be the only one.  A tap
 /// on the display is instantaneous and only needs to outlast one in flight.
@@ -57,6 +57,10 @@ void HandController::begin(const HandConfig& config) {
     configureFromConfig();
 
     modes_.reset();
+    // A restart cannot be told apart from a switch-on well enough to move on
+    // its own (a deep rail dip can look like a power-on), so every boot waits.
+    modes_.dispatch(SystemEvent::AwaitWearer);
+    waitReason_ = WearerWait::Boot;
     safety_.reset();
     loop_.configure(kNominalLoopSeconds);
     loop_.reset();
@@ -70,7 +74,7 @@ void HandController::begin(const HandConfig& config) {
 
     selfTestTimer_ = 0.0f;
     awaitingSeconds_ = 0.0f;
-    releasedSinceReset_ = false;
+    releasedSinceWait_ = false;
     servoResetCount_ = 0;
     uptimeSeconds_ = 0.0f;
     loopCount_ = 0;
@@ -136,7 +140,7 @@ void HandController::applyConfig(const HandConfig& config) {
     configureFromConfig();
     if (grips_.enabled(active)) {
         grips_.select(active);
-    } else if (modes_.awaitingWearer()) {
+    } else if (modes_.awaitingWearer() && waitReason_ != WearerWait::Boot) {
         grips_.keep(active);  // resuming must not change posture
     }
     blendFrom_ = grips_.current();
@@ -184,7 +188,19 @@ const HandOutputs& HandController::update(const HandInputs& inputs, float dt) {
     } else if (modes_.awaitingWearer()) {
         awaitingSeconds_ += dt;
     }
-    if (modes_.awaitingWearer() && inputs.buttonReleased) releasedSinceReset_ = true;
+    // An outage after the self-test must not end with the hand re-gripping by
+    // itself. Before that, the self-test has its own say.
+    if (!inputs.servoBusOk && modes_.mode() != ControlMode::Boot &&
+        modes_.mode() != ControlMode::SelfTest) {
+        if (waitReason_ == WearerWait::None) holdForWearer(WearerWait::BusOutage);
+        // Also while already waiting: consent given for an earlier event, or a
+        // press begun before the bus came back, does not cover this one.
+        awaitingSeconds_ = 0.0f;
+        releasedSinceWait_ = false;
+    }
+    if (modes_.awaitingWearer() && inputs.servoBusOk && inputs.buttonReleased) {
+        releasedSinceWait_ = true;
+    }
     updateFaults(inputs, dt);
 
     // Faults are evaluated before user input: a severe fault must win over a
@@ -195,11 +211,14 @@ const HandOutputs& HandController::update(const HandInputs& inputs, float dt) {
         modes_.update(dt, false);  // Boot -> SelfTest
     }
 
-    if (modes_.mode() == ControlMode::SelfTest) {
-        selfTestTimer_ += dt;
+    // Runs until it has a verdict, whatever the mode: a fault or a park during
+    // boot must delay the test, not skip it. It needs an unbroken stretch of
+    // good bus.
+    if (!modes_.selfTestSettled()) {
+        selfTestTimer_ = inputs.servoBusOk ? selfTestTimer_ + dt : 0.0f;
         if (selfTestTimer_ >= kSelfTestSeconds) {
-            const bool ok = inputs.servoBusOk && config_.isValid();
-            modes_.dispatch(ok ? SystemEvent::SelfTestPassed : SystemEvent::SelfTestFailed);
+            modes_.dispatch(config_.isValid() ? SystemEvent::SelfTestPassed
+                                              : SystemEvent::SelfTestFailed);
         }
     }
 
@@ -207,7 +226,7 @@ const HandOutputs& HandController::update(const HandInputs& inputs, float dt) {
     // selection is this class's business.
     if (inputs.button == ButtonEvent::VeryLongPress && modes_.awaitingWearer() &&
         modes_.mode() == ControlMode::SafeTorqueOff) {
-        if (releasedSinceReset_) releaseAfterReset(kButtonConsentSeconds);
+        if (releasedSinceWait_) releaseHold(kButtonConsentSeconds);
     } else if (inputs.button != ButtonEvent::None) {
         modes_.dispatch(inputs.button);
         if (inputs.button == ButtonEvent::Click && modes_.acceptsUserInput()) nextGrip();
@@ -276,7 +295,8 @@ void HandController::updateSensors(const HandInputs& inputs, float dt) {
 
 void HandController::updateFaults(const HandInputs& inputs, float dt) {
     safety_.set(kFaultServoBus, !inputs.servoBusOk);
-    safety_.set(kFaultServoReset, modes_.awaitingWearer());
+    safety_.set(kFaultServoReset, waitReason_ == WearerWait::ServoReset);
+    safety_.set(kFaultServoOutage, waitReason_ == WearerWait::BusOutage);
     safety_.set(kFaultBatteryLow, battery_.low());
     safety_.set(kFaultBatteryCritical, battery_.critical());
     safety_.set(kFaultDigitCalibration, !config_.digitsCalibrated());
@@ -531,6 +551,7 @@ void HandController::updateTelemetry(float dt) {
     t.faults = safety_.faults();
     t.faultName = safety_.worstFaultName();
     t.awaitingWearer = modes_.awaitingWearer();
+    t.waitReason = waitReason_;
     t.servoResetCount = servoResetCount_;
 
     t.calibrationStep = emgRunner_.running() ? emgRunner_.stepName() : nullptr;
@@ -588,27 +609,35 @@ void HandController::park(bool parked) {
     if (parked != isParked) modes_.dispatch(ButtonEvent::VeryLongPress);
 }
 
-// --- Servo-driver reset -------------------------------------------------------
+// --- Waiting for the wearer ---------------------------------------------------
 
-void HandController::onServoDriverReset() {
-    modes_.dispatch(SystemEvent::ServoDriverReset);
+void HandController::holdForWearer(WearerWait reason) {
+    modes_.dispatch(SystemEvent::AwaitWearer);
+    waitReason_ = reason;
     awaitingSeconds_ = 0.0f;
-    releasedSinceReset_ = false;
-    ++servoResetCount_;
+    releasedSinceWait_ = false;
     apertureCommandActive_ = false;
     // Asked for explicitly: the usual warning cue only fires when the first
     // fault appears, and another may already be showing.
     requestHaptic(HapticCue::Warning);
 }
 
-bool HandController::releaseAfterReset(float minLimpSeconds) {
+void HandController::onServoDriverReset() {
+    ++servoResetCount_;
+    holdForWearer(WearerWait::ServoReset);
+}
+
+bool HandController::releaseHold(float minLimpSeconds) {
     if (awaitingSeconds_ < minLimpSeconds || !modes_.releaseByWearer()) return false;
     // Drop the fault now, so the hand does not spend a tick in Fault for it.
+    waitReason_ = WearerWait::None;
     safety_.set(kFaultServoReset, false);
+    safety_.set(kFaultServoOutage, false);
     modes_.setFaults(safety_.any(), safety_.requiresSafeTorqueOff());
     telemetry_.faults = safety_.faults();
     telemetry_.faultName = safety_.worstFaultName();
     telemetry_.awaitingWearer = false;
+    telemetry_.waitReason = WearerWait::None;
     // No motion command given while limp may act now (aperture here; wrist and
     // grip changes are refused at source): the hand comes back open and follows
     // the muscles from there.
@@ -619,8 +648,8 @@ bool HandController::releaseAfterReset(float minLimpSeconds) {
     return true;
 }
 
-bool HandController::acknowledgeServoReset() {
-    return releaseAfterReset(kDisplayConsentSeconds);
+bool HandController::acknowledgeWearerWait() {
+    return releaseHold(kDisplayConsentSeconds);
 }
 
 void HandController::startEmgCalibration() {

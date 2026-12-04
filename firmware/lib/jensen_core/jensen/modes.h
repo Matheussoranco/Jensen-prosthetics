@@ -42,7 +42,7 @@ enum class SystemEvent : uint8_t {
     CalibrationComplete,
     CalibrationAborted,
     CoContraction, ///< the two-electrode grip-change gesture
-    ServoDriverReset, ///< the PCA9685 lost its configuration
+    AwaitWearer,   ///< limp until the wearer releases the hand
 };
 
 class ModeMachine {
@@ -64,15 +64,19 @@ public:
     void dispatch(ButtonEvent event);
     void dispatch(SystemEvent event);
 
-    /// True after a servo-driver reset until the wearer releases the hand.
+    /// True from an AwaitWearer event until the wearer releases the hand.
     /// Meanwhile nothing else leaves SafeTorqueOff: not a fault clearing, not
     /// a button gesture dispatched here, not a park command.
     bool awaitingWearer() const { return awaitingWearer_; }
 
     /// The wearer's explicit consent to energise again. Refused (false) when
     /// nothing is waiting, the hand is not yet limp, a severe fault is active
-    /// or the boot self-test failed.
+    /// or the boot self-test has not passed.
     bool releaseByWearer();
+
+    /// The boot self-test has a verdict, either way. A fault or a park can take
+    /// the machine out of SelfTest before it has one.
+    bool selfTestSettled() const { return selfTestPassed_ || selfTestFailed_; }
 
     /// `active` is true whenever the user is producing usable myoelectric
     /// activity or the hand is not fully open.
@@ -99,7 +103,10 @@ private:
     /// subsequent setFaults(false, false) ticks or button presses cannot exit
     /// SafeTorqueOff without a fresh reset/boot.
     bool selfTestFailed_ = false;
-    /// Latched by a servo-driver reset; cleared by releaseByWearer() or reset().
+    /// Set only by SelfTestPassed. "Not failed" is not enough to energise: the
+    /// test may never have run.
+    bool selfTestPassed_ = false;
+    /// Latched by AwaitWearer; cleared by releaseByWearer() or reset().
     bool awaitingWearer_ = false;
 
     float idleTimeout_ = 20.0f;

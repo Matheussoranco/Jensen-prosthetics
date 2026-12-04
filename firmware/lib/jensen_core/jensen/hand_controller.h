@@ -64,12 +64,12 @@ public:
     void setHold(bool hold);
     void park(bool parked);
 
-    /// The wearer acknowledging a servo-driver reset on the touch display. The
+    /// The wearer releasing a waiting hand from the touch display. The
     /// button's very long press does the same inside update(). park() does
     /// not: software calls it too. False when nothing is waiting, when the
     /// hand went limp too recently for this to be a considered tap, or when
     /// the hand cannot be energised.
-    bool acknowledgeServoReset();
+    bool acknowledgeWearerWait();
 
     void startEmgCalibration();
     void abortCalibration();
@@ -110,7 +110,9 @@ private:
     void configureFromConfig();
     void resetMotion();
     void onServoDriverReset();
-    bool releaseAfterReset(float minLimpSeconds);
+    /// Goes limp and starts waiting; consent given before this never counts.
+    void holdForWearer(WearerWait reason);
+    bool releaseHold(float minLimpSeconds);
 
     void updateSensors(const HandInputs& inputs, float dt);
     void updateFaults(const HandInputs& inputs, float dt);
@@ -179,10 +181,11 @@ private:
     float emgStuckTimer_ = 0.0f;
 
     float selfTestTimer_ = 0.0f;
-    /// Time limp since the latest servo-driver reset, while still waiting.
+    WearerWait waitReason_ = WearerWait::None;
+    /// Time limp since the latest reason to wait, while still waiting.
     float awaitingSeconds_ = 0.0f;
-    /// The button has been seen up since the latest reset.
-    bool releasedSinceReset_ = false;
+    /// The button has been seen up since the latest reason to wait.
+    bool releasedSinceWait_ = false;
     uint32_t servoResetCount_ = 0;
     float uptimeSeconds_ = 0.0f;
     uint32_t loopCount_ = 0;

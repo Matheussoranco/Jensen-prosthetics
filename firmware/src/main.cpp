@@ -81,7 +81,10 @@ void sampleInputs() {
             board::kMotorCurrentVoltsPerAmp[i], board::kAdcOversample);
     }
 
-    g_inputs.servoBusOk = g_servos.healthy();
+    // Taken first and unconditionally: an outage that poll() has already
+    // repaired must still reach the controller once.
+    const bool outage = g_servos.takeOutage();
+    g_inputs.servoBusOk = !outage && g_servos.healthy();
     // Consumed here, ahead of the control update that latches it.
     g_inputs.servoDriverReset = g_servos.takeReset();
 }
@@ -122,10 +125,10 @@ void handleDisplayCommand(NextionDisplay::Command command, uint8_t argument) {
             g_hand.setHold(g_hand.telemetry().mode != ControlMode::Hold);
             break;
         case NextionDisplay::Command::TogglePark:
-            // After a servo-driver reset the wearer's tap is the consent to
-            // energise again; park() alone cannot give it.
+            // While the hand waits, the wearer's tap is the consent to
+            // energise; park() alone cannot give it.
             if (g_hand.telemetry().awaitingWearer) {
-                g_hand.acknowledgeServoReset();
+                g_hand.acknowledgeWearerWait();
             } else {
                 g_hand.park(g_hand.telemetry().mode != ControlMode::SafeTorqueOff);
             }
@@ -220,7 +223,7 @@ void loop() {
 
         const jensen::HandOutputs& outputs = g_hand.update(g_inputs, dt);
 
-        // Bench calibration drives the bus directly, so a driver reset has to
+        // Bench calibration drives the bus directly, so a reason to wait has to
         // end it here or the rail would stay in the CLI's hands.
         if (g_hand.telemetry().awaitingWearer && g_cli.benchMode()) {
             g_cli.abortDigitCalibration();

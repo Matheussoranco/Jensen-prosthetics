@@ -14,6 +14,8 @@ namespace {
 constexpr uint16_t kFullOff = 4096;
 /// Never a pulse width, so the next write() of any value reaches the chip.
 constexpr uint16_t kUnknown = 0xFFFF;
+/// Control ticks a channel may refuse its write before the bus is given up on.
+constexpr uint8_t kMaxFailedWrites = 3;
 
 constexpr uint8_t kPrescale =
     pca9685Prescale(board::kPca9685OscillatorHz, board::kServoFrequencyHz);
@@ -32,6 +34,8 @@ bool ServoBus::begin() {
     healthy_ = false;
     configured_ = false;
     resetPending_ = false;
+    outagePending_ = false;
+    for (uint8_t& count : failedWrites_) count = 0;
 
     driver_ = Adafruit_PWMServoDriver(board::kPca9685Address, Wire);
     if (!driver_.begin()) return false;
@@ -42,15 +46,17 @@ bool ServoBus::begin() {
 
 bool ServoBus::poll() {
     bool holds = false;
-    if (!readConfiguration(holds)) {
-        healthy_ = false;  // off the bus: nothing is known about its state
+    // An outage costs the wearer a deliberate resume, so one corrupted
+    // transaction is not enough: read again before declaring it.
+    if (!readConfiguration(holds) && !readConfiguration(holds)) {
+        markUnhealthy();  // off the bus: nothing is known about its state
         return false;
     }
 
     // A reset is persistent, a corrupted read is not: look twice before
     // leaving the wearer without a hand.
     if (configured_ && !holds && !readConfiguration(holds)) {
-        healthy_ = false;
+        markUnhealthy();
         return false;
     }
 
@@ -148,7 +154,29 @@ void ServoBus::write(uint8_t channel, uint16_t microseconds) {
             : pca9685PulseCounts(microseconds, board::kPca9685OscillatorHz, kPrescale);
 
     // A write the chip did not take must be sent again on the next call.
-    lastMicros_[channel] = driver_.setPWM(channel, 0, off) == 0 ? microseconds : kUnknown;
+    if (driver_.setPWM(channel, 0, off) == 0) {
+        lastMicros_[channel] = microseconds;
+        failedWrites_[channel] = 0;
+        return;
+    }
+    lastMicros_[channel] = kUnknown;
+    // A channel that keeps refusing cannot be commanded: stop trusting the bus.
+    // Torque is removed through /OE and the rail, which do not depend on I2C.
+    if (++failedWrites_[channel] >= kMaxFailedWrites) {
+        failedWrites_[channel] = 0;
+        markUnhealthy();
+    }
+}
+
+void ServoBus::markUnhealthy() {
+    if (healthy_) outagePending_ = true;
+    healthy_ = false;
+}
+
+bool ServoBus::takeOutage() {
+    const bool pending = outagePending_;
+    outagePending_ = false;
+    return pending;
 }
 
 void ServoBus::releaseAll() {
