@@ -71,7 +71,6 @@ public:
     EmgCalibration finishCalibration();
     bool calibrating() const { return calibrating_; }
 
-    // --- Runtime -------------------------------------------------------------
 
     /// Feed one sample; returns activation in [0, 1].
     float update(float rawCounts, float dt);
@@ -97,7 +96,6 @@ private:
     float activation_ = 0.0f;
 
     bool calibrating_ = false;
-    // Accumulators used only during calibration capture.
     double restSum_ = 0.0;
     uint32_t restCount_ = 0;
     float restPeakEnvelope_ = 0.0f;

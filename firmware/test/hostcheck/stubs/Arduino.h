@@ -43,7 +43,6 @@ uint32_t millis();
 uint32_t micros();
 void delay(uint32_t ms);
 
-// --- ADC ---------------------------------------------------------------------
 typedef enum {
     ADC_0db,
     ADC_2_5db,
@@ -59,13 +58,11 @@ void analogReadResolution(uint8_t bits);
 void analogSetPinAttenuation(uint8_t pin, adc_attenuation_t attenuation);
 void analogSetPinAttenuation(int pin, adc_attenuation_t attenuation);
 
-// --- LEDC --------------------------------------------------------------------
 uint32_t ledcSetup(uint8_t channel, uint32_t frequency, uint8_t resolutionBits);
 void ledcAttachPin(uint8_t pin, uint8_t channel);
 void ledcAttachPin(int pin, uint8_t channel);
 void ledcWrite(uint8_t channel, uint32_t duty);
 
-// --- Print / Stream ----------------------------------------------------------
 class Print {
 public:
     virtual ~Print() = default;
@@ -114,7 +111,6 @@ extern HardwareSerial Serial;
 extern HardwareSerial Serial1;
 extern HardwareSerial Serial2;
 
-// --- ESP ---------------------------------------------------------------------
 class EspClass {
 public:
     void restart();

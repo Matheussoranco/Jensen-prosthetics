@@ -21,7 +21,6 @@ bool EmgCalibration::isUsable() const {
     return true;
 }
 
-// --- EmgChannel --------------------------------------------------------------
 
 void EmgChannel::configure(const EmgConfig& config) {
     config_ = config;
@@ -124,7 +123,6 @@ float EmgChannel::update(float rawCounts, float dt) {
     return activation_;
 }
 
-// --- ProportionalDrive -------------------------------------------------------
 
 void ProportionalDrive::configure(const DriveConfig& config) {
     config_ = config;
@@ -156,10 +154,8 @@ float ProportionalDrive::singleChannelVelocity(float flex) const {
         return -config_.openSpeed;
     }
     if (flex < config_.singleHoldBelow) {
-        // True deadband — no creep in either direction.
         return 0.0f;
     }
-    // Proportional close over the remaining span. Clamped, unlike the original.
     return mapClamped(flex, config_.singleHoldBelow, 1.0f, 0.0f, config_.closeSpeed);
 }
 
@@ -196,8 +192,6 @@ float ProportionalDrive::update(float flex, float ext, float dt) {
 
     if (config_.mode == DriveMode::DualChannel) {
         updateCoContraction(flex, ext, dt);
-        // Freeze the hand while the gesture is being made; without this the
-        // stronger channel wins and the hand lurches on every grip change.
         velocity_ = coActive_ ? 0.0f : dualChannelVelocity(flex, ext);
     } else {
         coActive_ = false;

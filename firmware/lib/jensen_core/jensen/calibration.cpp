@@ -11,7 +11,6 @@ constexpr uint16_t kAbsoluteMinUs = 500;
 constexpr uint16_t kAbsoluteMaxUs = 2500;
 }  // namespace
 
-// --- EmgCalibrationRunner ----------------------------------------------------
 
 void EmgCalibrationRunner::configure(const CalibrationTiming& timing) {
     timing_ = timing;
@@ -91,7 +90,6 @@ HapticCue EmgCalibrationRunner::update(EmgChannel& flexor, EmgChannel& extensor,
 
     if (stepTimer_ < stepDuration(step_)) return HapticCue::None;
 
-    // Phase boundary.
     switch (step_) {
         case Step::SettleRest:
             enter(Step::CaptureRest);
@@ -161,7 +159,6 @@ float EmgCalibrationRunner::progress() const {
     return clamp01(elapsed_ / total_);
 }
 
-// --- DigitCalibrationRunner --------------------------------------------------
 
 void DigitCalibrationRunner::begin(Digit digit, const DigitCalibration& current) {
     active_ = true;

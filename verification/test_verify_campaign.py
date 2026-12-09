@@ -27,10 +27,6 @@ def _gate_map(gates: list[vc.Gate]) -> dict[str, vc.Gate]:
 
 
 def _complete_identified_fixture() -> dict:
-    """In-memory test fixture satisfying every gate on an identified assembly.
-
-    Exists solely to test positive-path gate logic; not physical bench evidence.
-    """
     return {
         "metadata": {
             "device_id": "JH-BENCH-UNIT-01",
@@ -240,7 +236,6 @@ class TestVerifyCampaignProfiles(unittest.TestCase):
             self.assertIn("Overall: **PASS**", proc.stdout)
 
     def test_all_boolean_evidence_fields_reject_non_boolean_values_exit_3(self) -> None:
-        """Every boolean evidence/profile field must reject truthy strings, ints, and None."""
         mutations = [
             ("metadata.synthetic", lambda d, v: d["metadata"].__setitem__("synthetic", v)),
             (

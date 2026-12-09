@@ -560,7 +560,6 @@ void SerialCli::commitConfig(const char* what) {
 }
 
 bool SerialCli::applySetting(const char* key, const char* value) {
-    // Non-numeric settings first.
     if (equals(key, "drive.mode")) {
         if (equals(value, "dual")) {
             working_.drive.mode = DriveMode::DualChannel;
@@ -612,14 +611,12 @@ bool SerialCli::applySetting(const char* key, const char* value) {
 
 bool SerialCli::applyFloatSetting(const char* key, float value) {
     if (!std::isfinite(value)) return false;
-    // Electrode conditioning
     if (equals(key, "emg.attack"))       { working_.emg.attackSeconds = value;  return true; }
     if (equals(key, "emg.release"))      { working_.emg.releaseSeconds = value; return true; }
     if (equals(key, "emg.deadband"))     { working_.emg.deadband = value;       return true; }
     if (equals(key, "emg.gamma"))        { working_.emg.gamma = value;          return true; }
     if (equals(key, "emg.noise_margin")) { working_.emg.noiseMargin = value;    return true; }
 
-    // Drive law
     if (equals(key, "drive.close_speed")) { working_.drive.closeSpeed = value;       return true; }
     if (equals(key, "drive.open_speed"))  { working_.drive.openSpeed = value;        return true; }
     if (equals(key, "drive.single_open")) { working_.drive.singleOpenBelow = value;  return true; }
@@ -627,7 +624,6 @@ bool SerialCli::applyFloatSetting(const char* key, float value) {
     if (equals(key, "drive.co_level"))    { working_.drive.coContractionLevel = value; return true; }
     if (equals(key, "drive.co_seconds"))  { working_.drive.coContractionSeconds = value; return true; }
 
-    // Grip force
     if (equals(key, "force.target"))    { working_.gripForce.targetNewtons = value;   return true; }
     if (equals(key, "force.max"))       { working_.gripForce.maxNewtons = value;      return true; }
     if (equals(key, "force.gain"))      { working_.gripForce.integralGain = value;    return true; }
@@ -637,7 +633,6 @@ bool SerialCli::applyFloatSetting(const char* key, float value) {
     if (equals(key, "force.contact_off")) { working_.forceSensor.contactOffNewtons = value; return true; }
     if (equals(key, "force.slip_rate"))   { working_.forceSensor.slipRateNewtonsPerSec = value; return true; }
 
-    // Supervision
     if (equals(key, "battery.warn"))     { working_.battery.warnCellVolts = value;     return true; }
     if (equals(key, "battery.critical")) { working_.battery.criticalCellVolts = value; return true; }
     if (equals(key, "hold.engage"))      { working_.holdGuard.engageNewtons = value;   return true; }
@@ -672,7 +667,6 @@ bool SerialCli::applyFloatSetting(const char* key, float value) {
     return false;
 }
 
-// --- Bench calibration -------------------------------------------------------
 
 void SerialCli::beginDigitCalibration(const char* digitName) {
     Digit digit;
@@ -831,7 +825,6 @@ void SerialCli::abortDigitCalibration() {
     out_->println(F("calibration aborted: servo driver reset"));
 }
 
-// --- Reporting ---------------------------------------------------------------
 
 void SerialCli::printHelp() {
     out_->println(F(

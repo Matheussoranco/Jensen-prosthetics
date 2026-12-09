@@ -42,12 +42,10 @@ struct HandConfig {
     HandSide side = HandSide::Right;
     uint8_t reserved0 = 0;
 
-    // --- Actuation -----------------------------------------------------------
     DigitCalibration digits[kDigitCount]{};
     /// Full-travel rate per digit, in closure units per second.
     float digitSpeed[kDigitCount]{};
 
-    // --- Myoelectric input ---------------------------------------------------
     EmgConfig emg{};
     DriveConfig drive{};
     EmgCalibration emgFlexor{};
@@ -55,17 +53,14 @@ struct HandConfig {
     EmgCalibration emgAux[kPatternSiteCount - 2]{};
     PatternConfig pattern{};
 
-    // --- Force sensing -------------------------------------------------------
     ForceSensorConfig forceSensor{};
     GripForceConfig gripForce{};
     ForceCalibration force[kGraspDigitCount]{};
 
-    // --- Supervision ---------------------------------------------------------
     BatteryConfig battery{};
     HoldGuardConfig holdGuard{};
     MotorCurrentConfig motorCurrent{};
 
-    // --- Preferences ---------------------------------------------------------
     uint16_t enabledGrips = 0;
     GripId defaultGrip = GripId::Power;
     bool hapticsEnabled = true;

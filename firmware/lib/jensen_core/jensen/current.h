@@ -1,4 +1,3 @@
-// Jensen Hand - per-motor current supervision.
 #pragma once
 
 #include <cstdint>

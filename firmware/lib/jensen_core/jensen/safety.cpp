@@ -4,7 +4,6 @@
 
 namespace jensen {
 
-// --- BatteryMonitor ----------------------------------------------------------
 
 namespace {
 
@@ -83,7 +82,6 @@ float BatteryMonitor::stateOfCharge() const {
     return 1.0f;
 }
 
-// --- HoldGuard ---------------------------------------------------------------
 
 void HoldGuard::configure(const HoldGuardConfig& config) {
     config_ = config;
@@ -116,7 +114,6 @@ void HoldGuard::update(float peakForceNewtons, float dt) {
     }
 }
 
-// --- LoopMonitor -------------------------------------------------------------
 
 void LoopMonitor::configure(float nominalSeconds, float overrunFactor) {
     nominal_ = nominalSeconds > 0.0f ? nominalSeconds : 0.010f;
@@ -140,7 +137,6 @@ void LoopMonitor::update(float dt) {
     if (overrun_) ++overruns_;
 }
 
-// --- SafetySupervisor --------------------------------------------------------
 
 void SafetySupervisor::reset() { faults_ = kFaultNone; severeSinceMs_ = 0; severeTiming_ = false; }
 

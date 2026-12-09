@@ -89,7 +89,6 @@ GraspPose GripLibrary::blend(GripId from, GripId to, float t, float aperture) {
     return out;
 }
 
-// --- GripSelector ------------------------------------------------------------
 
 namespace {
 constexpr uint16_t bitFor(GripId grip) {

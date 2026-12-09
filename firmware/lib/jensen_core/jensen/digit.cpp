@@ -22,7 +22,6 @@ const char* digitName(Digit d) {
     }
 }
 
-// --- DigitCalibration --------------------------------------------------------
 
 bool DigitCalibration::isValid() const {
     const uint16_t lo = guardLowUs();
@@ -41,7 +40,6 @@ uint16_t DigitCalibration::pulseFor(float closure) const {
     return clampU16(static_cast<int32_t>(us + 0.5f), guardLowUs(), guardHighUs());
 }
 
-// --- DigitController ---------------------------------------------------------
 
 void DigitController::setCalibration(const DigitCalibration& calibration) {
     calibration_ = calibration;

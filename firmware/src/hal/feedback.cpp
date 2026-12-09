@@ -23,7 +23,6 @@ uint32_t hapticDuty(uint8_t percent) {
 
 }  // namespace
 
-// --- Haptics -----------------------------------------------------------------
 
 void Haptics::begin(int pin, uint8_t ledcChannel) {
     pin_ = pin;
@@ -110,7 +109,6 @@ void Haptics::update(uint32_t nowMillis) {
     writeIntensity(steps_[step_].intensity);
 }
 
-// --- StatusLed ---------------------------------------------------------------
 
 void StatusLed::begin(int pin, uint8_t ledcChannel) {
     pin_ = pin;

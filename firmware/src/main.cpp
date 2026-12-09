@@ -214,7 +214,6 @@ void loop() {
     const uint32_t nowMicros = micros();
     const uint32_t nowMillis = millis();
 
-    // --- Fixed-rate control tick --------------------------------------------
     float dt = 0.0f;
     if (g_controlClock.tick(nowMicros, dt)) {
         sampleInputs();
@@ -252,7 +251,6 @@ void loop() {
         esp_task_wdt_reset();
     }
 
-    // --- Everything else, at its own rate -----------------------------------
     g_haptics.update(nowMillis);
     g_statusLed.update(nowMillis);
     g_cli.update(nowMillis);

@@ -43,7 +43,6 @@
 namespace jensen {
 namespace board {
 
-// --- I2C / servo bus ---------------------------------------------------------
 constexpr int kPinI2cSda = 21;
 constexpr int kPinI2cScl = 22;
 constexpr uint32_t kI2cFrequencyHz = 400000;
@@ -74,7 +73,6 @@ constexpr uint8_t kServoChannel[kDigitCount] = {
     6,  // Wrist     — SG90 or MG996R, optional
 };
 
-// --- User interface ----------------------------------------------------------
 constexpr int kPinButton = 4;
 constexpr int kPinStatusLed = 13;
 constexpr int kPinHeartbeatLed = 2;
@@ -87,7 +85,6 @@ constexpr uint8_t kLedcChannelStatusLed = 5;
 constexpr uint32_t kLedcFrequencyHz = 5000;
 constexpr uint8_t kLedcResolutionBits = 10;
 
-// --- Displays and serial -----------------------------------------------------
 constexpr int kPinNextionRx = 16;  // ESP32 receives on this pin
 constexpr int kPinNextionTx = 17;
 constexpr uint32_t kNextionBaud = 9600;
@@ -98,7 +95,6 @@ constexpr uint32_t kVoiceBaud = 9600;
 
 constexpr uint32_t kConsoleBaud = 115200;
 
-// --- Analogue inputs ---------------------------------------------------------
 constexpr int kPinEmgFlexor = 36;
 constexpr int kPinEmgExtensor = 39;
 /// Optional third and fourth pattern-recognition sites. Set these to ADC1
@@ -142,7 +138,6 @@ constexpr float kBatteryDividerRatio = (100.0f + 22.0f) / 22.0f;
 constexpr uint8_t kAdcOversample = 8;
 constexpr float kAdcFullScaleCounts = 4095.0f;
 
-// --- Control loop ------------------------------------------------------------
 constexpr uint32_t kControlPeriodMicros = 10000;  // 100 Hz
 constexpr uint32_t kTelemetryPeriodMillis = 100;  // 10 Hz
 constexpr uint32_t kDisplayPeriodMillis = 200;    // 5 Hz
@@ -152,7 +147,6 @@ constexpr uint32_t kDisplayPeriodMillis = 200;    // 5 Hz
 /// a stutter.
 constexpr uint32_t kWatchdogSeconds = 2;
 
-// --- Button gesture timing ---------------------------------------------------
 constexpr uint32_t kButtonDebounceMillis = 25;
 constexpr uint32_t kButtonDoubleClickMillis = 350;
 constexpr uint32_t kButtonLongPressMillis = 1200;

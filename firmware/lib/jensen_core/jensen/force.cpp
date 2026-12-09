@@ -4,7 +4,6 @@
 
 namespace jensen {
 
-// --- ForceCalibration --------------------------------------------------------
 
 bool ForceCalibration::isValid() const {
     return present && spanCounts > zeroCounts && referenceNewtons > 0.0f && exponent > 0.0f;
@@ -29,7 +28,6 @@ float ForceCalibration::newtons(float rawCounts) const {
     return newtons;
 }
 
-// --- ForceSensor -------------------------------------------------------------
 
 void ForceSensor::configure(const ForceSensorConfig& config) {
     config_ = config;
@@ -108,7 +106,6 @@ void ForceSensor::tare() {
     slipEvent_ = pendingSlip;
 }
 
-// --- GripForceController -----------------------------------------------------
 
 void GripForceController::configure(const GripForceConfig& config) {
     config_ = config;

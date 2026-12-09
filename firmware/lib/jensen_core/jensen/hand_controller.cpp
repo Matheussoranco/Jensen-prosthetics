@@ -50,7 +50,6 @@ LedPattern ledFor(ControlMode mode) {
 
 }  // namespace
 
-// --- Lifecycle ---------------------------------------------------------------
 
 void HandController::begin(const HandConfig& config) {
     config_ = config;
@@ -169,7 +168,6 @@ void HandController::resetMotion() {
     digits_[index(Digit::Wrist)].snapTo(wristTarget_);
 }
 
-// --- Control loop ------------------------------------------------------------
 
 const HandOutputs& HandController::update(const HandInputs& inputs, float dt) {
     // A zero or negative dt would silently disable every rate limit in the
@@ -473,7 +471,6 @@ void HandController::applyPose(float dt) {
     wrist.setTarget(wristTarget_);
     wrist.update(dt);
 
-    // Contact and slip cues.
     const bool contact = gripForce_.contact();
     if (contact && !previousContact_) requestHaptic(HapticCue::Contact);
     previousContact_ = contact;
@@ -570,7 +567,6 @@ void HandController::updateTelemetry(float dt) {
     t.uptimeSeconds = static_cast<uint32_t>(uptimeSeconds_);
 }
 
-// --- Commands ----------------------------------------------------------------
 
 void HandController::selectGrip(GripId grip) {
     if (modes_.awaitingWearer()) return;  // would move the hand on resume
@@ -609,7 +605,6 @@ void HandController::park(bool parked) {
     if (parked != isParked) modes_.dispatch(ButtonEvent::VeryLongPress);
 }
 
-// --- Waiting for the wearer ---------------------------------------------------
 
 void HandController::holdForWearer(WearerWait reason) {
     modes_.dispatch(SystemEvent::AwaitWearer);
@@ -696,7 +691,6 @@ bool HandController::consumeConfigDirty() {
     return dirty;
 }
 
-// --- Haptics -----------------------------------------------------------------
 
 uint8_t HandController::hapticPriority(HapticCue cue) {
     switch (cue) {

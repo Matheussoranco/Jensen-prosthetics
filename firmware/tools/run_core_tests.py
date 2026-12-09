@@ -110,7 +110,6 @@ def build_with_msvc(build_dir: Path, verbose: bool) -> Path:
 
     exe = build_dir / "jensen_core_tests.exe"
     src = " ".join(f'"{path}"' for path in sources())
-    # vcvars needs vswhere on PATH in some installations.
     installer_dir = VSWHERE.parent
     script = build_dir / "build.bat"
     script.write_text(
