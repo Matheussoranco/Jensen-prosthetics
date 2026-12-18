@@ -1,4 +1,24 @@
 #!/usr/bin/env python3
+"""Live telemetry viewer and logger for the Jensen Hand.
+
+The firmware emits one line per sample when telemetry is enabled:
+
+    T,t=12345,mode=active,grip=power,ap=0.4210,vel=+1.2000,ef=0.55,...
+
+This tool enables that stream, renders it as a terminal dashboard, and can log
+it to CSV for later analysis. It is the practical way to tune the drive law and
+the grip-force loop: watching `ef`/`ee` while contracting tells you whether the
+electrodes are placed well, and watching `pk` against `tgt` while gripping
+tells you whether the force loop is regulating or fighting.
+
+Usage
+-----
+    python jensen_monitor.py COM7
+    python jensen_monitor.py /dev/ttyUSB0 --hz 20 --csv session.csv
+    python jensen_monitor.py COM7 --raw          # print lines, no dashboard
+
+Requires pyserial:  pip install pyserial
+"""
 
 from __future__ import annotations
 
