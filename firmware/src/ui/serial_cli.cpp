@@ -27,7 +27,6 @@ bool parseBool(const char* text, bool& out) {
     return false;
 }
 
-/// Digit lookup by the same names the telemetry prints.
 bool parseDigit(const char* text, Digit& out) {
     for (uint8_t i = 0; i < kDigitCount; ++i) {
         const Digit digit = static_cast<Digit>(i);
@@ -50,7 +49,7 @@ bool parseGrip(const char* text, GripId& out) {
     return false;
 }
 
-}  // namespace
+}
 
 void SerialCli::begin(Stream& stream, HandController& hand, ConfigStore& store,
                       ServoBus& servos) {
@@ -84,7 +83,6 @@ void SerialCli::update(uint32_t nowMillis) {
         out_->println(F("calibration aborted: severe fault"));
     }
 
-    // Bounded read per call: a wedged terminal must not stall the control loop.
     uint8_t budget = 64;
     while (out_->available() > 0 && budget-- > 0) {
         const char c = static_cast<char>(out_->read());
@@ -99,7 +97,7 @@ void SerialCli::update(uint32_t nowMillis) {
             printPrompt();
             continue;
         }
-        if (c == 8 || c == 127) {  // backspace / delete
+        if (c == 8 || c == 127) {
             if (lineLength_ > 0) {
                 --lineLength_;
                 out_->print(F("\b \b"));
@@ -134,8 +132,6 @@ void SerialCli::handleLine(char* line) {
     }
     if (count == 0) return;
 
-    // Bench mode has its own vocabulary; only `save`, `cancel` and `help` are
-    // shared, so route everything there while it is active.
     if (digitRunner_.active()) {
         handleDigitCalibration(count, tokens);
         return;
@@ -280,10 +276,6 @@ void SerialCli::handleLine(char* line) {
                 out_->println(F("site must be 2 or 3 (0/1 are flexor/extensor)"));
                 return;
             }
-            // Field-by-field strict parse: strtof with endptr + isfinite +
-            // ADC range-check. The old std::atof accepted "nan", "inf",
-            // "12xyz" (as 12) and "" (as 0), letting NaN/inf flow into the
-            // calibration and then into clamp01().
             float baseline = 0.0f, noise = 0.0f, mvc = 0.0f;
             if (!parseFiniteFloat(tokens[3], baseline) || baseline < 0.0f ||
                 baseline > 4095.0f) {
@@ -581,13 +573,9 @@ bool SerialCli::applySetting(const char* key, const char* value) {
         return parseBool(value, working_.pattern.enabled);
     }
     if (equals(key, "current.mask")) {
-        // 7 channels -> valid masks are 0<=m<128 (0x00..0x7F). strtol with
-        // full-consume + range check rejects leading/trailing spaces, empty
-        // strings, wrap-around ("-1", huge hex) and ERANGE overflow.
         static_assert(kDigitCount == 7, "mask range assumes 7 digits");
         long mask = 0;
         if (!parseBoundedLong(value, 0, 127, mask, 0)) return false;
-        // Keep generic for future digit counts: 127 == (1<<kDigitCount)-1.
         if (mask > static_cast<long>((1u << kDigitCount) - 1)) return false;
         working_.motorCurrent.presentMask = static_cast<uint8_t>(mask);
         return true;
@@ -648,7 +636,6 @@ bool SerialCli::applyFloatSetting(const char* key, float value) {
     if (equals(key, "pattern.margin"))    { working_.pattern.ambiguityMargin = value;  return true; }
     if (equals(key, "pattern.hold"))      { working_.pattern.holdSeconds = value;      return true; }
 
-    // Per-digit speed:  set speed.index 2.4
     if (std::strncmp(key, "speed.", 6) == 0) {
         Digit digit;
         if (!parseDigit(key + 6, digit)) return false;
@@ -656,7 +643,6 @@ bool SerialCli::applyFloatSetting(const char* key, float value) {
         return true;
     }
 
-    // Per-grip force scale:  set scale.pinch 0.4
     if (std::strncmp(key, "scale.", 6) == 0) {
         GripId grip;
         if (!parseGrip(key + 6, grip)) return false;
@@ -683,8 +669,6 @@ void SerialCli::beginDigitCalibration(const char* digitName) {
         out_->println(F("calibration blocked: the wearer must resume the hand first"));
         return;
     }
-    // The bus can drop between control ticks, before the controller has
-    // latched it; do not energise anything in that gap.
     if (!servos_->readyForDirectControl()) {
         out_->println(F("calibration blocked: servo bus not ready"));
         return;
@@ -694,8 +678,6 @@ void SerialCli::beginDigitCalibration(const char* digitName) {
     working_ = hand_->config();
     digitRunner_.begin(digit, working_.digits[index(digit)]);
 
-    // Take the bus: park the controller, then energise the rail ourselves so
-    // exactly one channel is under command.
     hand_->park(true);
     servos_->setRailEnabled(true);
     servos_->setOutputEnabled(true);
@@ -815,7 +797,6 @@ void SerialCli::endDigitCalibration(bool save) {
         out_->println(F("cancelled"));
     }
 
-    // Hand the bus back. The controller re-energises on its own next tick.
     hand_->park(wasParkedBeforeCalibration_);
 }
 
@@ -867,9 +848,6 @@ void SerialCli::printStatus() {
                  static_cast<double>(t.peakForce), static_cast<double>(t.forceTarget),
                  static_cast<double>(t.closureLimit), t.contact ? "yes" : "no",
                  static_cast<unsigned long>(t.slipCount));
-    // Analogue force against the LM393 comparators. A digit reading real load
-    // whose comparator never trips (or trips with nothing in the hand) means
-    // that comparator's threshold pot needs adjusting.
     out_->print(F("fsr      "));
     for (uint8_t i = 0; i < kGraspDigitCount; ++i) {
         if (!working_.force[i].present) continue;
@@ -1016,7 +994,6 @@ void SerialCli::printConfig() {
 
 void SerialCli::printTelemetry() {
     const HandTelemetry& t = hand_->telemetry();
-    // One line, key=value, comma separated. Parsed by tools/jensen_monitor.py.
     out_->printf("T,t=%lu,mode=%s,grip=%s,ap=%.4f,vel=%+.4f,ef=%.4f,ee=%.4f",
                  static_cast<unsigned long>(millis()), controlModeName(t.mode), t.gripName,
                  static_cast<double>(t.aperture), static_cast<double>(t.velocity),
@@ -1054,4 +1031,4 @@ void SerialCli::printTelemetry() {
     out_->printf(",loop=%.4f\r\n", static_cast<double>(t.loopSeconds));
 }
 
-}  // namespace jensen
+}

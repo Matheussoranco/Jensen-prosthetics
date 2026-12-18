@@ -27,4 +27,4 @@ inline bool parseBoundedLong(const char* text, long low, long high, long& out, i
     return true;
 }
 
-}  // namespace jensen
+}

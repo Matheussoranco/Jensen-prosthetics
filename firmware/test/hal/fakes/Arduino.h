@@ -1,5 +1,3 @@
-// Host fake for the HAL tests: just enough Arduino to run servo_bus.cpp and the
-// real Adafruit PWM driver against the chip model in pca9685_model.h.
 #pragma once
 
 #include <cstddef>

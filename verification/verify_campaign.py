@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""Validate a Jensen Hand bench/performance campaign and render a report.
-
-Empty or undersampled sections are PENDING, failed gates are FAIL, and only a
-fully populated passing campaign on an identified physical assembly exits zero.
-This intentionally cannot invent measurements; it rejects synthetic/example
-records and unfitted-channel claims, and turns physical evidence into a
-reproducible release decision.
-"""
 
 from __future__ import annotations
 
@@ -24,9 +16,6 @@ from typing import Any
 BASE_DIGITS: tuple[str, ...] = ("thumb", "index", "middle", "ring", "pinky")
 DEFAULT_FSR_SENSORS: tuple[str, ...] = ("thumb", "index", "middle")
 
-#: Known hardware profiles reflecting ``hardware/profile-trace.md``.
-#: Design-stage profiles can be evaluated for diagnostic completeness, but
-#: cannot pass release eligibility until an identified physical assembly is recorded.
 KNOWN_PROFILES: dict[str, dict[str, Any]] = {
     "unidentified_design_stage": {
         "identified_assembly": False,
@@ -133,7 +122,6 @@ def _string_tuple(raw: Any, default: tuple[str, ...]) -> tuple[str, ...]:
 
 
 def resolve_profile(data: dict[str, Any]) -> ResolvedProfile:
-    """Resolve the declared hardware profile or default to unidentified design stage."""
     raw = data.get("hardware_profile")
     if raw is None:
         raw = {}

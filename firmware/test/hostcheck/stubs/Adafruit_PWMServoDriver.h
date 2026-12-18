@@ -1,7 +1,3 @@
-// Compile-only stub — see Arduino.h in this directory.
-//
-// Mirrors the subset of the Adafruit PWM Servo Driver 3.x API that
-// hal/servo_bus.cpp uses.
 #pragma once
 
 #include <Wire.h>

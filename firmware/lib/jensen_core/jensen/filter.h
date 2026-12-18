@@ -1,10 +1,3 @@
-// Jensen Hand — signal conditioning primitives.
-//
-// The original HACKberry firmware conditioned its single sensor channel by
-// averaging ten consecutive `analogRead()` calls inside the control loop.
-// That is a box filter with an undefined cutoff whose behaviour changes with
-// loop timing. Here the primitives are explicit and time-parameterised, so a
-// tuning value means the same thing regardless of how fast the loop runs.
 #pragma once
 
 #include <cstdint>
@@ -13,8 +6,6 @@
 
 namespace jensen {
 
-/// First-order exponential moving average with a time-constant expressed in
-/// seconds, so the response is independent of the sample rate.
 class Ema {
 public:
     Ema() = default;
@@ -23,16 +14,11 @@ public:
     void setTimeConstant(float seconds) { tau_ = seconds > 0.0f ? seconds : 0.0f; }
     float timeConstant() const { return tau_; }
 
-    /// Seed the filter so the first sample does not produce a ramp from zero.
     void reset(float value = 0.0f) {
         value_ = value;
         primed_ = true;
     }
 
-    /// Forget the seed, so the *next* sample becomes the starting value.
-    /// Use this when the correct initial value is not known yet — priming a
-    /// slow filter with a placeholder means the reading is wrong for several
-    /// time constants, which for the battery monitor reads as a flat pack.
     void clear() {
         value_ = 0.0f;
         primed_ = false;
@@ -48,8 +34,6 @@ public:
             value_ = sample;
             return value_;
         }
-        // alpha = dt / (tau + dt) is the exact zero-order-hold discretisation
-        // of a one-pole low pass and is unconditionally stable for any dt.
         const float alpha = dt / (tau_ + dt);
         value_ += alpha * (sample - value_);
         return value_;
@@ -64,8 +48,6 @@ private:
     bool primed_ = false;
 };
 
-/// Three-tap median, used to knock out single-sample ADC spikes (a common
-/// artefact when servos switch and drag the rail) before low-pass filtering.
 class Median3 {
 public:
     float update(float sample) {
@@ -74,7 +56,6 @@ public:
         c_ = sample;
         if (++filled_ > 3) filled_ = 3;
         if (filled_ < 3) return sample;
-        // median of three without branching on all six orderings
         const float lo = a_ < b_ ? a_ : b_;
         const float hi = a_ < b_ ? b_ : a_;
         return c_ < lo ? lo : (c_ > hi ? hi : c_);
@@ -90,13 +71,6 @@ private:
     uint8_t filled_ = 0;
 };
 
-/// Asymmetric envelope follower: fast attack, slow release.
-///
-/// This is the standard way to turn a raw surface-EMG signal into a usable
-/// intent signal — rectify about the resting baseline, then track the
-/// rectified amplitude with a short attack constant (so the user's intent is
-/// picked up quickly) and a longer release constant (so the hand does not
-/// chatter when the burst decays).
 class Envelope {
 public:
     void configure(float attackSeconds, float releaseSeconds) {
@@ -129,7 +103,6 @@ private:
     float value_ = 0.0f;
 };
 
-/// Slew-rate limiter in engineering units per second.
 class RateLimiter {
 public:
     RateLimiter() = default;
@@ -152,17 +125,11 @@ private:
     float value_ = 0.0f;
 };
 
-/// Comparator with hysteresis. Used for contact detection and for every
-/// threshold in the mode logic, so a signal hovering at a threshold cannot
-/// produce a burst of state transitions.
 class Schmitt {
 public:
     Schmitt() = default;
     Schmitt(float rising, float falling) { configure(rising, falling); }
 
-    /// `rising` should be greater than `falling`; the arguments are ordered
-    /// defensively so a swapped pair degrades to a plain comparator rather
-    /// than latching.
     void configure(float rising, float falling) {
         if (falling > rising) {
             const float t = rising;
@@ -191,7 +158,6 @@ private:
     bool state_ = false;
 };
 
-/// Filtered numerical derivative (units per second).
 class Derivative {
 public:
     void configure(float smoothingSeconds) { smooth_.setTimeConstant(smoothingSeconds); }
@@ -221,4 +187,4 @@ private:
     bool primed_ = false;
 };
 
-}  // namespace jensen
+}

@@ -1,5 +1,3 @@
-// HAL tests: the real servo_bus.cpp and the real Adafruit PWM driver library
-// against a model of the PCA9685. Build with tools/run_hal_tests.py.
 #include <cstdio>
 
 #include <Adafruit_PWMServoDriver.h>
@@ -49,7 +47,6 @@ bool everyChannelOff() {
     return true;
 }
 
-/// A bus that has booted and is driving channel 0, as in normal use.
 void startDriving(jensen::ServoBus& bus) {
     bus.begin();
     bus.setRailEnabled(true);
@@ -57,8 +54,6 @@ void startDriving(jensen::ServoBus& bus) {
     bus.write(0, 1500);
 }
 
-// Why configure() calls reset() before setPWMFreq(). If a library update ever
-// changes this, the test says so.
 void library_set_frequency_alone_leaves_a_fresh_chip_asleep() {
     Adafruit_PWMServoDriver driver(0x40, Wire);
     driver.begin();
@@ -85,7 +80,6 @@ void a_write_produces_a_pulse() {
     CHECK(fake::chip().channelPulsing(0));
 }
 
-/// OFF count the chip should hold for a pulse, at the firmware's prescale.
 uint16_t countsFor(uint16_t microseconds) {
     return jensen::pca9685PulseCounts(microseconds, 27000000, 131);
 }
@@ -98,7 +92,7 @@ void a_rejected_pulse_write_is_sent_again() {
     CHECK(fake::chip().channelOffCount(0) == countsFor(1500));
 
     Adafruit_I2CDevice::rejectChannel = -1;
-    bus.write(0, 1700);  // the same value, as the next control tick sends it
+    bus.write(0, 1700);
     CHECK(fake::chip().channelOffCount(0) == countsFor(1700));
 }
 
@@ -151,7 +145,7 @@ void an_outage_is_reported_once_even_after_recovery() {
     fake::chip().present = false;
     CHECK(!bus.poll());
     fake::chip().present = true;
-    CHECK(bus.poll());  // recovered before anyone looked
+    CHECK(bus.poll());
     CHECK(bus.takeOutage());
     CHECK(!bus.takeOutage());
 }
@@ -203,11 +197,10 @@ void a_power_cycled_chip_is_detected_cut_off_and_reconfigured() {
     CHECK(bus.poll());
     CHECK(bus.resetPending());
     CHECK(bus.takeReset());
-    CHECK(!bus.takeReset());  // once
+    CHECK(!bus.takeReset());
     CHECK(!fake::chip().rail());
     CHECK(!fake::chip().outputsEnabled());
     CHECK(!bus.railEnabled());
-    // Nothing was written to the chip while it could have moved a servo.
     CHECK(fake::chip().writesWithTorqueAvailable == writesWhileDriving);
     CHECK(runningConfiguration());
     CHECK(everyChannelOff());
@@ -218,7 +211,7 @@ void a_value_written_before_the_reset_is_sent_again_afterwards() {
     startDriving(bus);
     fake::chip().powerCycle();
     bus.poll();
-    bus.write(0, 1500);  // same value as before: must not be skipped as cached
+    bus.write(0, 1500);
     CHECK(fake::chip().channelPulsing(0));
 }
 
@@ -232,7 +225,7 @@ void a_bus_outage_without_a_reset_reports_none() {
     CHECK(bus.poll());
     CHECK(!bus.takeReset());
     CHECK(runningConfiguration());
-    CHECK(fake::chip().channelPulsing(0));  // the chip kept its registers
+    CHECK(fake::chip().channelPulsing(0));
 }
 
 void a_value_lost_during_an_outage_is_sent_again() {
@@ -240,18 +233,18 @@ void a_value_lost_during_an_outage_is_sent_again() {
     startDriving(bus);
     const uint16_t before = fake::chip().channelOffCount(0);
     fake::chip().present = false;
-    bus.write(0, 1800);  // the bus has died but no poll has noticed yet
+    bus.write(0, 1800);
     CHECK(!bus.poll());
     fake::chip().present = true;
     CHECK(bus.poll());
-    bus.write(0, 1800);  // must not be skipped as already sent
+    bus.write(0, 1800);
     CHECK(fake::chip().channelOffCount(0) != before);
 }
 
 void one_corrupted_read_is_not_a_reset() {
     jensen::ServoBus bus;
     startDriving(bus);
-    fake::chip().corruptReads = 2;  // one MODE1 + PRE_SCALE pair
+    fake::chip().corruptReads = 2;
     CHECK(bus.poll());
     CHECK(!bus.takeReset());
     CHECK(fake::chip().rail());
@@ -267,7 +260,7 @@ void a_chip_that_appears_after_a_failed_boot_is_configured() {
     CHECK(bus.poll());
     CHECK(runningConfiguration());
     CHECK(everyChannelOff());
-    CHECK(!bus.takeReset());  // it was never driving, so nothing was lost
+    CHECK(!bus.takeReset());
 }
 
 void a_chip_that_will_not_take_its_setup_is_never_healthy() {
@@ -300,7 +293,6 @@ void a_failed_reconfiguration_is_retried_and_reported_once() {
 void a_failed_channel_off_keeps_recovery_unhealthy_until_retry() {
     jensen::ServoBus bus;
     startDriving(bus);
-    // Lose the operating mode without clearing the previous PWM registers.
     const uint8_t sleeping[] = {0x00, 0x11};
     fake::chip().write(sleeping, sizeof(sleeping));
     Adafruit_I2CDevice::rejectFullOffChannel = 0;
@@ -308,7 +300,7 @@ void a_failed_channel_off_keeps_recovery_unhealthy_until_retry() {
     CHECK(!bus.poll());
     CHECK(!bus.healthy());
     CHECK(bus.takeReset());
-    CHECK(runningConfiguration());  // mode/prescale alone cannot detect the failure
+    CHECK(runningConfiguration());
     CHECK(!fake::chip().channelFullOff(0));
     CHECK(!fake::chip().rail());
     CHECK(!fake::chip().outputsEnabled());
@@ -357,13 +349,13 @@ void direct_control_waits_for_the_outage_to_be_consumed() {
     CHECK(!bus.poll());
     CHECK(!bus.readyForDirectControl());
     fake::chip().present = true;
-    CHECK(bus.poll());  // healthy again, but the control core has not heard yet
+    CHECK(bus.poll());
     CHECK(!bus.readyForDirectControl());
     CHECK(bus.takeOutage());
     CHECK(bus.readyForDirectControl());
 }
 
-}  // namespace
+}
 
 #define RUN(name) run(#name, name)
 

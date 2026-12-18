@@ -3,11 +3,9 @@
 namespace jensen {
 
 namespace {
-/// Below this much travel the endpoints are indistinguishable and the digit
-/// would be commanded into a stall rather than moved.
 constexpr uint16_t kMinTravelUs = 60;
 constexpr float kSettleTolerance = 0.005f;
-}  // namespace
+}
 
 const char* digitName(Digit d) {
     switch (d) {
@@ -65,8 +63,6 @@ void DigitController::snapTo(float closure) {
 }
 
 float DigitController::effectiveTarget() const {
-    // The force loop only limits *closing*; it must never drag a digit further
-    // closed than it was told to go.
     return target_ < closureLimit_ ? target_ : closureLimit_;
 }
 
@@ -78,7 +74,6 @@ void DigitController::update(float dt) {
         const float previous = closure_;
         closure_ = approach(closure_, goal, speed_ * dt);
         if (!approxEqual(closure_, previous, 1e-6f)) {
-            // Any motion cancels a pending idle release.
             idleTimer_ = 0.0f;
             released_ = false;
         }
@@ -113,4 +108,4 @@ void DigitController::setIdleRelease(bool enabled, float belowClosure, float aft
     }
 }
 
-}  // namespace jensen
+}

@@ -157,4 +157,4 @@ bool PatternRecognizer::consumeTrainingResult(PatternConfig& config) {
     return true;
 }
 
-}  // namespace jensen
+}

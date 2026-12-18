@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""Conservative pre-release screen for native SolidWorks files.
-
-The script hashes each file and searches decoded ASCII/UTF-16 strings for
-metadata labels and operator-supplied identity terms. Passing this automated
-screen is necessary but not sufficient: the manifest always requires two
-independent reviewers because compressed SolidWorks containers are not fully
-inspectable with open tooling.
-"""
 
 from __future__ import annotations
 

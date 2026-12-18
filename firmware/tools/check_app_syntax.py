@@ -1,21 +1,4 @@
 #!/usr/bin/env python3
-"""Type-check the ESP32 application sources without the Xtensa toolchain.
-
-``firmware/src`` is Arduino code and normally needs the full PlatformIO
-espressif32 toolchain to build. This script compiles it (compile only, no link)
-against the declaration-only stubs in ``firmware/test/hostcheck/stubs``, which
-catches typos, wrong signatures, missing includes and const-correctness
-mistakes — most of what a real build catches — in a couple of seconds and with
-no toolchain download.
-
-It is not a substitute for building the firmware. Only
-``pio run -e esp32dev`` produces a flashable image, and only that build
-verifies the real library APIs.
-
-Usage
------
-    python firmware/tools/check_app_syntax.py [-v]
-"""
 
 from __future__ import annotations
 
@@ -89,7 +72,6 @@ def check_with_msvc(build_dir: Path, verbose: bool) -> int:
         f'cd /d "{build_dir}"',
     ]
     for source in sources():
-        # /c compiles without linking; the stubs have no definitions.
         lines.append(f'cl /nologo /std:c++17 /EHsc /W3 /permissive- /c {includes} "{source}"')
         lines.append("if errorlevel 1 exit /b 1")
     lines.append("exit /b 0")
@@ -102,7 +84,6 @@ def check_with_msvc(build_dir: Path, verbose: bool) -> int:
     if verbose or result.returncode != 0:
         sys.stdout.write(output)
     else:
-        # cl echoes each translation unit's file name as it starts it.
         for source in sources():
             print(f"  ok   {source.relative_to(FIRMWARE_DIR)}")
     return 0 if result.returncode == 0 else 1

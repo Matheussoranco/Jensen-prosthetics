@@ -7,9 +7,6 @@ namespace jensen {
 
 namespace {
 
-/// Resting Li-ion discharge curve, cell volts -> state of charge.
-/// Coarse on purpose: the pack sags under servo current and a finer curve
-/// would imply an accuracy the measurement does not have.
 struct SocPoint {
     float volts;
     float soc;
@@ -22,7 +19,7 @@ constexpr SocPoint kSocCurve[] = {
 };
 constexpr uint8_t kSocPoints = sizeof(kSocCurve) / sizeof(kSocCurve[0]);
 
-}  // namespace
+}
 
 void BatteryMonitor::configure(const BatteryConfig& config) {
     config_ = config;
@@ -31,10 +28,6 @@ void BatteryMonitor::configure(const BatteryConfig& config) {
 }
 
 void BatteryMonitor::reset(float packVolts) {
-    // With no known starting voltage, leave the filter unprimed so the first
-    // real sample seeds it. Priming a 1.5 s filter with 0 V would report a
-    // critically flat pack — and park the hand — for the first seconds after
-    // every boot.
     if (packVolts > 0.0f) {
         smoothed_.reset(packVolts);
     } else {
@@ -48,8 +41,6 @@ void BatteryMonitor::update(float packVolts, float dt) {
     smoothed_.update(packVolts, dt);
     const float cell = cellVolts();
 
-    // Thresholds latch with hysteresis so a servo inrush dip does not toggle
-    // the hand in and out of a low-battery state several times a second.
     if (critical_) {
         if (cell > config_.criticalCellVolts + config_.hysteresisVolts) critical_ = false;
     } else if (cell < config_.criticalCellVolts) {
@@ -103,8 +94,6 @@ void HoldGuard::update(float peakForceNewtons, float dt) {
         if (loadTimer_ >= config_.holdSeconds) backedOff_ = true;
     } else {
         coolTimer_ += dt;
-        // Bleed the accumulated load time off at real time, so alternating
-        // grips does not let the servos accumulate heat indefinitely.
         loadTimer_ -= dt;
         if (loadTimer_ < 0.0f) loadTimer_ = 0.0f;
         if (backedOff_ && coolTimer_ >= config_.coolSeconds) {
@@ -149,10 +138,6 @@ void SafetySupervisor::set(FaultFlag flag, bool asserted) {
 }
 
 bool SafetySupervisor::requiresSafeTorqueOff() const {
-    // Faults where continuing to drive servos is either useless or unsafe.
-    // Over-force removes torque from the whole hand. A directly measured
-    // motor stall is isolated by MotorCurrentGuard and updateOutputs per
-    // digit; powering down the other digits would release a held object.
     constexpr uint16_t kSevere = kFaultBatteryCritical | kFaultServoBus | kFaultDigitCalibration |
                                  kFaultOverForce;
     return (faults_ & kSevere) != 0;
@@ -195,7 +180,6 @@ const char* faultName(FaultFlag flag) {
 }
 
 const char* SafetySupervisor::worstFaultName() const {
-    // Ordered most to least severe.
     constexpr FaultFlag kOrder[] = {
         kFaultBatteryCritical, kFaultServoBus,       kFaultServoReset,
         kFaultServoOutage,     kFaultDigitCalibration,
@@ -209,4 +193,4 @@ const char* SafetySupervisor::worstFaultName() const {
     return nullptr;
 }
 
-}  // namespace jensen
+}

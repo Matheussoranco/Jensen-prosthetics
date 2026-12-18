@@ -6,30 +6,17 @@ namespace jensen {
 
 namespace {
 
-/// ESP32 SAR ADC full scale at 12-bit resolution. Used only to recognise an
-/// input pinned at a rail, which means a disconnected or shorted electrode.
 constexpr float kAdcFullScale = 4095.0f;
 constexpr float kRailMarginCounts = 4.0f;
 constexpr float kStuckSeconds = 2.0f;
 
-/// Nominal control period. Every time constant in the firmware is expressed in
-/// seconds, so this only sets the overrun threshold.
 constexpr float kNominalLoopSeconds = 0.010f;
 
-/// Rate used when the aperture is driven by a direct command rather than by
-/// the user's muscles.
 constexpr float kCommandedApertureRate = 1.5f;
-/// Rate at which the hand relaxes open when idle or calibrating.
 constexpr float kRelaxRate = 0.6f;
 
 constexpr float kSelfTestSeconds = 0.4f;
 
-/// While the hand waits for the wearer, how long it must already have been
-/// limp for a gesture to count as consent.  A button press must also have been
-/// preceded by the switch being seen up since the wait began, which is what stops
-/// someone already holding it to park from waking the hand; the time is a
-/// second line, and summed dt is not exact enough to be the only one.  A tap
-/// on the display is instantaneous and only needs to outlast one in flight.
 constexpr float kButtonConsentSeconds =
     static_cast<float>(ButtonTiming{}.veryLongPressMillis) / 1000.0f;
 constexpr float kDisplayConsentSeconds = 1.0f;
@@ -48,7 +35,7 @@ LedPattern ledFor(ControlMode mode) {
     }
 }
 
-}  // namespace
+}
 
 
 void HandController::begin(const HandConfig& config) {
@@ -56,16 +43,11 @@ void HandController::begin(const HandConfig& config) {
     configureFromConfig();
 
     modes_.reset();
-    // A restart cannot be told apart from a switch-on well enough to move on
-    // its own (a deep rail dip can look like a power-on), so every boot waits.
     modes_.dispatch(SystemEvent::AwaitWearer);
     waitReason_ = WearerWait::Boot;
     safety_.reset();
     loop_.configure(kNominalLoopSeconds);
     loop_.reset();
-    // No known pack voltage at boot: leave the monitor unprimed (invalid)
-    // until the first ADC sample seeds it, instead of priming with 0 V —
-    // which read as a critically flat pack and parked the hand.
     battery_.reset();
     holdGuard_.reset();
 
@@ -97,10 +79,6 @@ void HandController::configureFromConfig() {
     }
     pattern_.configure(config_.pattern);
     DriveConfig driveConfig = config_.drive;
-    // Pattern mode replaces the co-contraction grip gesture: several pattern
-    // sites firing together would otherwise trip the gesture detector and
-    // freeze the drive law. Disabled via the explicit flag (never by pushing
-    // thresholds out of range).
     driveConfig.coContractionEnabled = !config_.pattern.enabled;
     drive_.configure(driveConfig);
 
@@ -113,8 +91,6 @@ void HandController::configureFromConfig() {
     for (uint8_t i = 0; i < kDigitCount; ++i) {
         digits_[i].setCalibration(config_.digits[i]);
         digits_[i].setSpeed(config_.digitSpeed[i]);
-        // The wrist rotator is never released mid-task: letting a loaded
-        // forearm rotator go limp is far more startling than a finger.
         const bool allowRelease =
             config_.idleReleaseEnabled && (i != index(Digit::Wrist));
         digits_[i].setIdleRelease(allowRelease);
@@ -140,7 +116,7 @@ void HandController::applyConfig(const HandConfig& config) {
     if (grips_.enabled(active)) {
         grips_.select(active);
     } else if (modes_.awaitingWearer() && waitReason_ != WearerWait::Boot) {
-        grips_.keep(active);  // resuming must not change posture
+        grips_.keep(active);
     }
     blendFrom_ = grips_.current();
     blendTimer_ = blendDuration_;
@@ -170,29 +146,20 @@ void HandController::resetMotion() {
 
 
 const HandOutputs& HandController::update(const HandInputs& inputs, float dt) {
-    // A zero or negative dt would silently disable every rate limit in the
-    // system, so it is clamped rather than trusted.
     if (dt <= 0.0f) dt = kNominalLoopSeconds;
     ++loopCount_;
     uptimeSeconds_ += dt;
     loop_.update(dt);
 
     updateSensors(inputs, dt);
-    // Latched before the faults are evaluated: logic power coming back clears
-    // the bus fault on this same iteration, so the mode never passes through
-    // Active and the telemetry shows why the hand is limp from this tick on.
     if (inputs.servoDriverReset) {
         onServoDriverReset();
     } else if (modes_.awaitingWearer()) {
         awaitingSeconds_ += dt;
     }
-    // An outage after the self-test must not end with the hand re-gripping by
-    // itself. Before that, the self-test has its own say.
     if (!inputs.servoBusOk && modes_.mode() != ControlMode::Boot &&
         modes_.mode() != ControlMode::SelfTest) {
         if (waitReason_ == WearerWait::None) holdForWearer(WearerWait::BusOutage);
-        // Also while already waiting: consent given for an earlier event, or a
-        // press begun before the bus came back, does not cover this one.
         awaitingSeconds_ = 0.0f;
         releasedSinceWait_ = false;
     }
@@ -201,17 +168,12 @@ const HandOutputs& HandController::update(const HandInputs& inputs, float dt) {
     }
     updateFaults(inputs, dt);
 
-    // Faults are evaluated before user input: a severe fault must win over a
-    // button press in the same iteration.
     modes_.setFaults(safety_.any(), safety_.requiresSafeTorqueOff());
 
     if (modes_.mode() == ControlMode::Boot) {
-        modes_.update(dt, false);  // Boot -> SelfTest
+        modes_.update(dt, false);
     }
 
-    // Runs until it has a verdict, whatever the mode: a fault or a park during
-    // boot must delay the test, not skip it. It needs an unbroken stretch of
-    // good bus.
     if (!modes_.selfTestSettled()) {
         selfTestTimer_ = inputs.servoBusOk ? selfTestTimer_ + dt : 0.0f;
         if (selfTestTimer_ >= kSelfTestSeconds) {
@@ -220,8 +182,6 @@ const HandOutputs& HandController::update(const HandInputs& inputs, float dt) {
         }
     }
 
-    // Button gestures. The mode machine decides the state change; grip
-    // selection is this class's business.
     if (inputs.button == ButtonEvent::VeryLongPress && modes_.awaitingWearer() &&
         modes_.mode() == ControlMode::SafeTorqueOff) {
         if (releasedSinceWait_) releaseHold(kButtonConsentSeconds);
@@ -240,7 +200,6 @@ const HandOutputs& HandController::update(const HandInputs& inputs, float dt) {
     updateGripBlend(dt);
     applyPose(dt);
 
-    // Mode entry/exit effects, evaluated once the new mode is settled.
     const ControlMode mode = modes_.mode();
     if (mode != lastMode_) {
         if (mode == ControlMode::Hold || lastMode_ == ControlMode::Hold) {
@@ -260,8 +219,6 @@ const HandOutputs& HandController::update(const HandInputs& inputs, float dt) {
 }
 
 void HandController::updateSensors(const HandInputs& inputs, float dt) {
-    // While a calibration is running the runner owns the EMG channels: it is
-    // manipulating the very baseline that `update()` reads.
     if (!emgRunner_.running()) {
         flexor_.update(inputs.emgFlexorCounts, dt);
         extensor_.update(inputs.emgExtensorCounts, dt);
@@ -283,7 +240,6 @@ void HandController::updateSensors(const HandInputs& inputs, float dt) {
 
     for (uint8_t i = 0; i < kGraspDigitCount; ++i) {
         force_[i].update(inputs.fsrCounts[i], dt);
-        // Carried through to telemetry only — see HandTelemetry::contactDigital.
         contactDigital_[i] = inputs.contactDigital[i];
     }
 
@@ -304,16 +260,9 @@ void HandController::updateFaults(const HandInputs& inputs, float dt) {
     for (const MotorCurrentGuard& guard : current_) motorStalled = motorStalled || guard.stalled();
     safety_.set(kFaultMotorStall, motorStalled);
 
-    // An uncalibrated electrode is only a fault once the hand is meant to be
-    // driven by it — flagging it during calibration would abort the very
-    // procedure that fixes it.
     const bool calibrating = emgRunner_.running();
     safety_.set(kFaultEmgCalibration, !calibrating && !config_.emgCalibrated());
 
-    // An input pinned at either rail for seconds at a time is a wiring
-    // problem, not a contraction. Both channels are watched: a stuck
-    // extensor used to read as "user fully relaxed" and silently killed
-    // dual-channel drive.
     const float flex = inputs.emgFlexorCounts;
     const float ext = inputs.emgExtensorCounts;
     const bool flexStuck = (flex <= kRailMarginCounts) ||
@@ -327,8 +276,6 @@ void HandController::updateFaults(const HandInputs& inputs, float dt) {
     }
     safety_.set(kFaultSensorRange, emgStuckTimer_ >= kStuckSeconds);
 
-    // Sustained, not instantaneous: one late iteration is noise, a loop that
-    // averages twice its budget is a real problem.
     safety_.set(kFaultLoopOverrun, loop_.averageSeconds() > 2.0f * kNominalLoopSeconds);
 }
 
@@ -366,8 +313,6 @@ void HandController::updateDrive(float dt) {
     GripId recognized = GripId::Rest;
     if (pattern_.consumeGrip(recognized) && modes_.acceptsUserInput()) selectGrip(recognized);
 
-    // Any genuine muscle activity revokes a direct aperture command; the
-    // wearer always outranks the CLI and the display.
     if (flexor_.activation() > 0.0f || extensor_.activation() > 0.0f) {
         apertureCommandActive_ = false;
     }
@@ -379,21 +324,16 @@ void HandController::updateDrive(float dt) {
                 aperture_ = approach(aperture_, commandedAperture_, kCommandedApertureRate * dt);
                 if (approxEqual(aperture_, commandedAperture_, 1e-3f)) apertureCommandActive_ = false;
             } else {
-                // The integrator HACKberry uses, in seconds rather than in
-                // loop iterations.
                 aperture_ = clamp01(aperture_ + velocity * dt);
             }
             break;
 
         case ControlMode::Idle:
         case ControlMode::Calibrating:
-            // Relax open. During calibration the hand must be still and out of
-            // the way; when idle this is what allows the outputs to release.
             aperture_ = approach(aperture_, 0.0f, kRelaxRate * dt);
             break;
 
         case ControlMode::Hold:
-            // Frozen by definition — the user is carrying something.
             break;
 
         case ControlMode::Boot:
@@ -410,29 +350,15 @@ void HandController::updateGripBlend(float dt) {
 }
 
 void HandController::applyPose(float dt) {
-    // Per-grip force setpoint, further reduced when the hold guard has decided
-    // the servos have been working hard for too long.
     const uint8_t gripIdx = static_cast<uint8_t>(grips_.current());
     const float configuredScale =
         (gripIdx < kGripCount && config_.gripForceScale[gripIdx] > 0.0f)
             ? config_.gripForceScale[gripIdx]
             : 1.0f;
-    // The guard reads last iteration's peak force and the force loop reads
-    // last iteration's guard state. One tick of lag either way is unavoidable
-    // in a feedback pair like this, and irrelevant against a 25 s hold timer.
     gripForce_.setTargetScale(configuredScale * holdGuard_.forceScale());
     gripForce_.update(force_, kGraspDigitCount, aperture_, dt);
     holdGuard_.update(gripForce_.peakForce(), dt);
 
-    // The grip-force loop limits how far the *grasp* closes. Applying it in
-    // aperture space rather than to each digit matters: patterns like the key
-    // grip park fingers at a fixed high closure, and a per-digit clamp would
-    // drag those parked digits open the moment the thumb found the object.
-    //
-    // The limit is written back into the aperture integrator rather than only
-    // filtered on the way out. Otherwise the user's command keeps climbing to
-    // 1.0 behind a held-back hand, and the instant the object is released the
-    // limit relaxes onto a fully wound-up command and the hand slams shut.
     if (aperture_ > gripForce_.closureLimit()) aperture_ = gripForce_.closureLimit();
     const float effectiveAperture = aperture_;
 
@@ -446,9 +372,6 @@ void HandController::applyPose(float dt) {
     const float digitTarget = gripForce_.targetNewtons();
 
     for (uint8_t i = 0; i < kGraspDigitCount; ++i) {
-        // Adaptive grasp: an instrumented digit that has reached the force
-        // target stops where it is while the rest keep closing, so the hand
-        // conforms to objects that are not symmetric about the palm.
         if (force_[i].present() && force_[i].force() > digitTarget) {
             digitLimit_[i] = approach(digitLimit_[i], digits_[i].closure(), 2.0f * dt);
         } else {
@@ -569,7 +492,7 @@ void HandController::updateTelemetry(float dt) {
 
 
 void HandController::selectGrip(GripId grip) {
-    if (modes_.awaitingWearer()) return;  // would move the hand on resume
+    if (modes_.awaitingWearer()) return;
     if (grip == grips_.current() || !grips_.enabled(grip)) return;
     blendFrom_ = grips_.current();
     blendTimer_ = 0.0f;
@@ -578,7 +501,7 @@ void HandController::selectGrip(GripId grip) {
 }
 
 void HandController::nextGrip() {
-    if (modes_.awaitingWearer()) return;  // would move the hand on resume
+    if (modes_.awaitingWearer()) return;
     if (grips_.enabledCount() <= 1) return;
     blendFrom_ = grips_.current();
     blendTimer_ = 0.0f;
@@ -587,7 +510,7 @@ void HandController::nextGrip() {
 }
 
 void HandController::previousGrip() {
-    if (modes_.awaitingWearer()) return;  // would move the hand on resume
+    if (modes_.awaitingWearer()) return;
     if (grips_.enabledCount() <= 1) return;
     blendFrom_ = grips_.current();
     blendTimer_ = 0.0f;
@@ -612,8 +535,6 @@ void HandController::holdForWearer(WearerWait reason) {
     awaitingSeconds_ = 0.0f;
     releasedSinceWait_ = false;
     apertureCommandActive_ = false;
-    // Asked for explicitly: the usual warning cue only fires when the first
-    // fault appears, and another may already be showing.
     requestHaptic(HapticCue::Warning);
 }
 
@@ -624,7 +545,6 @@ void HandController::onServoDriverReset() {
 
 bool HandController::releaseHold(float minLimpSeconds) {
     if (awaitingSeconds_ < minLimpSeconds || !modes_.releaseByWearer()) return false;
-    // Drop the fault now, so the hand does not spend a tick in Fault for it.
     waitReason_ = WearerWait::None;
     safety_.set(kFaultServoReset, false);
     safety_.set(kFaultServoOutage, false);
@@ -633,9 +553,6 @@ bool HandController::releaseHold(float minLimpSeconds) {
     telemetry_.faultName = safety_.worstFaultName();
     telemetry_.awaitingWearer = false;
     telemetry_.waitReason = WearerWait::None;
-    // No motion command given while limp may act now (aperture here; wrist and
-    // grip changes are refused at source): the hand comes back open and follows
-    // the muscles from there.
     apertureCommandActive_ = false;
     commandedAperture_ = 0.0f;
     aperture_ = 0.0f;
@@ -665,7 +582,6 @@ void HandController::commandAperture(float aperture) {
 }
 
 void HandController::setWristTarget(float closure) {
-    // Not queued for later: the wrist must not move when the hand is resumed.
     if (modes_.awaitingWearer()) return;
     wristTarget_ = clamp01(closure);
 }
@@ -706,9 +622,7 @@ uint8_t HandController::hapticPriority(HapticCue cue) {
 }
 
 void HandController::requestHaptic(HapticCue cue) {
-    // One cue per iteration: the motor cannot play two patterns at once, and
-    // queueing them would report events long after they happened.
     if (hapticPriority(cue) > hapticPriority(pendingHaptic_)) pendingHaptic_ = cue;
 }
 
-}  // namespace jensen
+}

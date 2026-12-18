@@ -25,10 +25,7 @@ ButtonEvent ButtonGestures::update(bool pressedRaw, uint32_t nowMillis) {
         lastEdgeMillis_ = nowMillis;
     }
 
-    // Unsigned subtraction throughout: millis() wraps every ~49 days, and a
-    // `now > last + period` comparison would stop working across the wrap.
     const bool stable = (nowMillis - lastEdgeMillis_) >= timing_.debounceMillis;
-    // Set before the early returns below. Any raw edge clears it at once.
     confirmedUp_ = stable && !raw_;
     if (stable && debounced_ != raw_) {
         debounced_ = raw_;
@@ -38,8 +35,6 @@ ButtonEvent ButtonGestures::update(bool pressedRaw, uint32_t nowMillis) {
             longFired_ = false;
             veryLongFired_ = false;
         } else if (!holdConsumed_) {
-            // A clean short press: it either completes a double click or opens
-            // the window in which one might arrive.
             if (clickPending_) {
                 clickPending_ = false;
                 return ButtonEvent::DoubleClick;
@@ -51,11 +46,6 @@ ButtonEvent ButtonGestures::update(bool pressedRaw, uint32_t nowMillis) {
 
     if (debounced_) {
         const uint32_t heldFor = nowMillis - pressStartMillis_;
-        // Most severe first, each latching its own flag. Holding past 1.2 s
-        // starts calibration and buzzes; carrying on to 4 s escalates to
-        // parking the hand, which aborts that calibration. The escalation is
-        // intentional — a long hold on the only button the wearer can reach
-        // has to end with the hand going limp.
         if (!veryLongFired_ && heldFor >= timing_.veryLongPressMillis) {
             veryLongFired_ = true;
             holdConsumed_ = true;
@@ -78,4 +68,4 @@ ButtonEvent ButtonGestures::update(bool pressedRaw, uint32_t nowMillis) {
     return ButtonEvent::None;
 }
 
-}  // namespace jensen
+}

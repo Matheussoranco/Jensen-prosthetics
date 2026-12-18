@@ -6,9 +6,6 @@
 
 namespace jensen {
 
-// The control core accepts the very long press as consent after a servo-driver
-// reset only once the hand has been limp for the core's gesture length. A
-// board that waited longer would let a press begun before the reset count.
 static_assert(board::kButtonVeryLongPressMillis <= ButtonTiming{}.veryLongPressMillis,
               "lengthen the consent guard in hand_controller.cpp with this");
 
@@ -27,8 +24,7 @@ void Button::begin(int pin) {
 
 ButtonEvent Button::poll(uint32_t nowMillis) {
     if (pin_ < 0) return ButtonEvent::None;
-    // Active low: the switch pulls the pin to ground.
     return gestures_.update(digitalRead(pin_) == LOW, nowMillis);
 }
 
-}  // namespace jensen
+}

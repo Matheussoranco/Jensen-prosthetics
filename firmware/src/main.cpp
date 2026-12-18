@@ -1,17 +1,3 @@
-// Jensen Hand — application entry point.
-//
-// This file is deliberately thin. It samples the hardware into a `HandInputs`,
-// hands it to the control core, and applies the `HandOutputs` that come back.
-// Every decision about *what the hand should do* lives in `lib/jensen_core`,
-// which is why the behaviour of the prosthesis can be tested on a host without
-// a hand attached.
-//
-//   setup()  bring up peripherals, load the stored configuration, self-test
-//   loop()   run the control law on a fixed 100 Hz tick, then service the UI
-//
-// Nothing here blocks. `delay()` does not appear in this firmware: a hand that
-// stops reading its electrodes to redraw a display is a hand that stutters
-// under the user's control.
 
 #include <Arduino.h>
 #include <esp_task_wdt.h>
@@ -54,7 +40,6 @@ constexpr HandSide kDefaultSide = HandSide::Right;
 constexpr HandSide kDefaultSide = HandSide::Left;
 #endif
 
-/// Samples every input into the struct the control core consumes.
 void sampleInputs() {
     g_inputs.emgFlexorCounts =
         static_cast<float>(analog::readCounts(board::kPinEmgFlexor, board::kAdcOversample));
@@ -81,18 +66,12 @@ void sampleInputs() {
             board::kMotorCurrentVoltsPerAmp[i], board::kAdcOversample);
     }
 
-    // Taken first and unconditionally: an outage that poll() has already
-    // repaired must still reach the controller once.
     const bool outage = g_servos.takeOutage();
     g_inputs.servoBusOk = !outage && g_servos.healthy();
-    // Consumed here, ahead of the control update that latches it.
     g_inputs.servoDriverReset = g_servos.takeReset();
 }
 
-/// Applies one iteration's outputs to the hardware.
 void applyOutputs(const HandOutputs& outputs) {
-    // Rail first when energising and last when de-energising, so the outputs
-    // are never live against a rail that is still settling.
     if (outputs.servoRailEnabled) {
         g_servos.setRailEnabled(true);
         g_servos.setOutputEnabled(outputs.servoOutputEnabled);
@@ -109,7 +88,6 @@ void applyOutputs(const HandOutputs& outputs) {
     if (outputs.haptic != HapticCue::None) g_haptics.play(outputs.haptic);
 }
 
-/// Routes a Nextion touch command into the controller.
 void handleDisplayCommand(NextionDisplay::Command command, uint8_t argument) {
     switch (command) {
         case NextionDisplay::Command::NextGrip:
@@ -125,8 +103,6 @@ void handleDisplayCommand(NextionDisplay::Command command, uint8_t argument) {
             g_hand.setHold(g_hand.telemetry().mode != ControlMode::Hold);
             break;
         case NextionDisplay::Command::TogglePark:
-            // While the hand waits, the wearer's tap is the consent to
-            // energise; park() alone cannot give it.
             if (g_hand.telemetry().awaitingWearer) {
                 g_hand.acknowledgeWearerWait();
             } else {
@@ -149,7 +125,7 @@ void handleDisplayCommand(NextionDisplay::Command command, uint8_t argument) {
     }
 }
 
-}  // namespace
+}
 
 void setup() {
     Serial.begin(jensen::board::kConsoleBaud);
@@ -166,9 +142,6 @@ void setup() {
     g_haptics.begin(jensen::board::kPinHaptic, jensen::board::kLedcChannelHaptic);
     g_statusLed.begin(jensen::board::kPinStatusLed, jensen::board::kLedcChannelStatusLed);
 
-    // The servo bus comes up in safe torque off and stays there until the
-    // control core asks for torque, which it will not do until its self-test
-    // has passed.
     const bool servosOk = g_servos.begin();
 
     jensen::HandConfig config = jensen::HandConfig::defaults(kDefaultSide);
@@ -196,14 +169,6 @@ void setup() {
         Serial.println(F("no electrode calibration stored — run 'cal emg'"));
     }
 
-    // A wedged control loop must not leave servos holding their last command
-    // indefinitely; the watchdog resets the ESP32, which brings the bus back up
-    // in safe torque off.
-    //
-    // This is the Arduino-ESP32 2.x / IDF 4.x signature, which is why
-    // platformio.ini pins espressif32@^6.5.0. Core 3.x replaced it with a
-    // config struct: `esp_task_wdt_config_t cfg = {timeout_ms, mask, true};
-    // esp_task_wdt_reconfigure(&cfg);`
     esp_task_wdt_init(jensen::board::kWatchdogSeconds, true);
     esp_task_wdt_add(nullptr);
 
@@ -222,23 +187,16 @@ void loop() {
 
         const jensen::HandOutputs& outputs = g_hand.update(g_inputs, dt);
 
-        // Bench calibration drives the bus directly, so a reason to wait has to
-        // end it here or the rail would stay in the CLI's hands.
         if (g_hand.telemetry().awaitingWearer && g_cli.benchMode()) {
             g_cli.abortDigitCalibration();
         }
 
-        // While the CLI is jogging a servo for endpoint calibration it owns the
-        // bus; applying controller output at the same time would fight it.
         if (!g_cli.benchMode()) {
             applyOutputs(outputs);
         } else {
             g_statusLed.set(jensen::LedPattern::FastBlink);
         }
 
-        // An electrode calibration finishing is the one time the core changes
-        // its own configuration, so it is persisted immediately rather than
-        // waiting for the user to remember to type `save`.
         if (g_hand.consumeConfigDirty()) {
             if (g_store.save(g_hand.config())) {
                 Serial.println(F("\r\ncalibration saved"));
@@ -260,10 +218,6 @@ void loop() {
     if (command != NextionDisplay::Command::None) handleDisplayCommand(command, argument);
     g_display.update(g_hand.telemetry(), nowMillis);
 
-    // A harness that works loose is a real failure mode in a worn device, so
-    // the bus is re-probed continuously rather than only at boot. The probe
-    // also reads the configuration back, and restores it if the chip was
-    // reset; that carries on while the hand waits limp for its wearer.
     if ((nowMillis - g_lastServoPollMillis) >= 250) {
         g_lastServoPollMillis = nowMillis;
         g_servos.poll();

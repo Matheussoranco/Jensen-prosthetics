@@ -9,8 +9,6 @@ namespace analog {
 
 namespace {
 
-/// Every analogue input on this board is on ADC1 and swings across most of
-/// the 0–3.3 V range, so all of them want the widest attenuation.
 constexpr int kInputPins[] = {
     board::kPinEmgFlexor,   board::kPinEmgExtensor, board::kPinBatterySense,
     board::kPinFsr[0],      board::kPinFsr[2],      board::kPinFsr[3],
@@ -20,15 +18,13 @@ constexpr int kInputPins[] = {
     board::kPinMotorCurrent[6],
 };
 
-}  // namespace
+}
 
 void begin() {
     analogReadResolution(12);
     for (int pin : kInputPins) {
         if (pin < 0) continue;
         pinMode(pin, INPUT);
-        // 11 dB gives a nominal full scale near 3.1 V. The top of the range is
-        // non-linear; the battery divider is sized to stay well below it.
         analogSetPinAttenuation(pin, ADC_11db);
     }
 }
@@ -61,5 +57,5 @@ float readCurrentAmps(int pin, float zeroVolts, float voltsPerAmp, uint8_t sampl
     return amps > 0.0f ? amps : 0.0f;
 }
 
-}  // namespace analog
-}  // namespace jensen
+}
+}

@@ -1,9 +1,3 @@
-// Minimal test harness for the Jensen Hand control core.
-//
-// Deliberately dependency-free: the point of `lib/jensen_core` is that it
-// builds anywhere with a C++17 compiler, and a test runner that needs its own
-// package manager would undo that. Registration is by static constructor, so a
-// test is added by writing `TEST(name) { ... }` and nothing else.
 #pragma once
 
 #include <cmath>
@@ -75,7 +69,7 @@ inline bool nearlyEqual(double a, double b, double tolerance) {
     return std::fabs(a - b) <= tolerance;
 }
 
-}  // namespace jtest
+}
 
 #define TEST(name)                                                     \
     static void name();                                                \

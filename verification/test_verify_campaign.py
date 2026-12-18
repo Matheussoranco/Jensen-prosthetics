@@ -1,10 +1,3 @@
-"""Host unit tests for profile-aware campaign eligibility (Jensen-prosthetics #4).
-
-Exercises missing channels, design-stage vs identified-assembly profiles,
-synthetic/example evidence rejection, unfitted current/FSR claims, timing
-discontinuities, and incomplete bench evidence while preserving all physical
-release gates.
-"""
 
 from __future__ import annotations
 
@@ -128,7 +121,6 @@ class TestVerifyCampaignProfiles(unittest.TestCase):
         gates = _gate_map(vc.evaluate(data))
         self.assertEqual(gates["Evidence provenance"].status, "FAIL")
         self.assertEqual(gates["Hardware profile"].status, "PENDING")
-        # Example campaign has no fitted current channels declared, yet claims an index stall trial.
         self.assertEqual(gates["Direct stall detection"].status, "FAIL")
 
         proc = subprocess.run(
@@ -149,7 +141,6 @@ class TestVerifyCampaignProfiles(unittest.TestCase):
         data = _complete_identified_fixture()
         data["hardware_profile"] = {"name": "cad_design_stage"}
         data["stall_trials"] = []
-        # CAD BOM includes a wrist MG996R -> missing wrist endpoint keeps Servo endpoints PENDING.
         gates = _gate_map(vc.evaluate(data))
         self.assertEqual(gates["Hardware profile"].status, "PENDING")
         self.assertEqual(gates["Servo endpoints"].status, "PENDING")
@@ -159,7 +150,6 @@ class TestVerifyCampaignProfiles(unittest.TestCase):
     def test_cad_profile_rejects_fabricated_stall_trial_without_current_channels(self) -> None:
         data = _complete_identified_fixture()
         data["hardware_profile"] = {"name": "cad_design_stage"}
-        # Keeping stall_trials when cad_design_stage has 0 fitted current channels must FAIL.
         gates = _gate_map(vc.evaluate(data))
         self.assertEqual(gates["Direct stall detection"].status, "FAIL")
 
@@ -299,7 +289,6 @@ class TestVerifyCampaignProfiles(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for field_name, mutate in mutations:
                 for bad in bad_values:
-                    # emg_front_end_isolated=None explicitly represents PENDING (missing field).
                     if field_name == "hardware_profile.emg_front_end_isolated" and bad is None:
                         continue
                     with self.subTest(field=field_name, value=bad):

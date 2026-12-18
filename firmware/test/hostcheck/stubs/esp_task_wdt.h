@@ -1,4 +1,3 @@
-// Compile-only stub — see Arduino.h in this directory.
 #pragma once
 
 #include <cstdint>

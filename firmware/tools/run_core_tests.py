@@ -1,21 +1,4 @@
 #!/usr/bin/env python3
-"""Build and run the Jensen Hand control-core tests on the host.
-
-The control core (``firmware/lib/jensen_core``) contains no Arduino or ESP-IDF
-code, so it compiles and runs anywhere with a C++17 compiler. This script finds
-one, builds the core together with ``firmware/test/native``, and runs the
-resulting binary.
-
-It exists so the tests can be run without installing PlatformIO. If you have
-PlatformIO, ``pio test -e native`` from the ``firmware`` directory does the same
-thing.
-
-Usage
------
-    python firmware/tools/run_core_tests.py [-v] [--keep]
-
-Exit status is the test binary's, so this is usable directly in CI.
-"""
 
 from __future__ import annotations
 
@@ -52,7 +35,6 @@ def find_unix_compiler() -> str | None:
 
 
 def find_vcvars() -> Path | None:
-    """Locate vcvars64.bat via vswhere, then via the usual install roots."""
     if VSWHERE.exists():
         try:
             out = subprocess.run(

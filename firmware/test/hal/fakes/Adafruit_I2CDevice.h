@@ -1,5 +1,3 @@
-// Host fake of the Adafruit BusIO device: the only I2C interface the PWM driver
-// library uses. Transfers go to the chip model.
 #pragma once
 
 #include <cstddef>
@@ -10,11 +8,8 @@
 
 class Adafruit_I2CDevice {
 public:
-    // Simulate a rejected data write without changing register readback.
     static inline int rejectFullOffChannel = -1;
-    // Simulate rejecting every write to one channel, pulse or release.
     static inline int rejectChannel = -1;
-    // Simulate failing register reads made through the driver library.
     static inline bool failReads = false;
 
     Adafruit_I2CDevice(uint8_t, TwoWire*) {}

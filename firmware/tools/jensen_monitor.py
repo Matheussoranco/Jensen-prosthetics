@@ -1,24 +1,4 @@
 #!/usr/bin/env python3
-"""Live telemetry viewer and logger for the Jensen Hand.
-
-The firmware emits one line per sample when telemetry is enabled:
-
-    T,t=12345,mode=active,grip=power,ap=0.4210,vel=+1.2000,ef=0.55,...
-
-This tool enables that stream, renders it as a terminal dashboard, and can log
-it to CSV for later analysis. It is the practical way to tune the drive law and
-the grip-force loop: watching `ef`/`ee` while contracting tells you whether the
-electrodes are placed well, and watching `pk` against `tgt` while gripping
-tells you whether the force loop is regulating or fighting.
-
-Usage
------
-    python jensen_monitor.py COM7
-    python jensen_monitor.py /dev/ttyUSB0 --hz 20 --csv session.csv
-    python jensen_monitor.py COM7 --raw          # print lines, no dashboard
-
-Requires pyserial:  pip install pyserial
-"""
 
 from __future__ import annotations
 
@@ -54,7 +34,6 @@ FAULT_BITS = [
 
 
 def parse_line(line: str) -> dict[str, Any] | None:
-    """Parses one `T,key=value,...` telemetry record."""
     if not line.startswith("T,"):
         return None
     record: dict[str, Any] = {}
@@ -117,7 +96,7 @@ def render(record: dict[str, Any]) -> str:
     for i, name in enumerate(GRASP_DIGITS):
         force = float(get(f"f{i}", 0.0))
         if force == 0.0 and i in (1, 4, 5):
-            continue  # no sensor fitted on these by default
+            continue
         lines.append(f"    {name:<10} [{bar(force, 20, 0.0, max(target * 1.5, 1.0))}] {force:5.1f}")
     lines.append(
         f"    peak {float(get('pk', 0.0)):5.1f} / target {float(get('tgt', 0.0)):5.1f}"
@@ -162,7 +141,6 @@ def main() -> int:
     except serial.SerialException as error:
         return f"could not open {args.port}: {error}"  # type: ignore[return-value]
 
-    # Give the ESP32 time to finish resetting if opening the port asserted DTR.
     time.sleep(0.4)
     link.reset_input_buffer()
     link.write(f"telem on {args.hz:g}\n".encode("ascii"))
@@ -172,7 +150,7 @@ def main() -> int:
     csv_file = None
     columns: list[str] = []
 
-    print("\x1b[2J", end="")  # clear screen once
+    print("\x1b[2J", end="")
     try:
         while True:
             raw = link.readline().decode("ascii", errors="replace").strip()
@@ -187,8 +165,6 @@ def main() -> int:
             if record is None:
                 continue
 
-            # Home the cursor rather than clearing, so the dashboard does not
-            # flicker at 10 Hz.
             print("\x1b[H" + render(record) + "\x1b[J")
 
             if args.csv:

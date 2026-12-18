@@ -10,14 +10,11 @@ namespace jensen {
 
 namespace {
 
-/// Every Nextion instruction and every event frame ends with three 0xFF bytes.
 constexpr uint8_t kTerminator = 0xFF;
-/// Touch event frame: 0x65 <page> <component> <event> FF FF FF
 constexpr uint8_t kTouchEvent = 0x65;
 constexpr uint8_t kTouchFrameLength = 4;
 constexpr uint8_t kEventPress = 0x01;
 
-/// Component IDs on the main page. Documented in docs/nextion_hmi.md.
 constexpr uint8_t kPageMain = 0;
 constexpr uint8_t kBtnNextGrip = 1;
 constexpr uint8_t kBtnPrevGrip = 2;
@@ -27,19 +24,16 @@ constexpr uint8_t kBtnPark = 5;
 constexpr uint8_t kBtnOpen = 6;
 constexpr uint8_t kBtnClose = 7;
 constexpr uint8_t kBtnRefresh = 8;
-/// Direct grip selection: component (kGripSelectBase + GripId).
 constexpr uint8_t kGripSelectBase = 20;
 
-}  // namespace
+}
 
 void NextionDisplay::begin(HardwareSerial& serial) {
     serial_ = &serial;
     serial_->begin(board::kNextionBaud, SERIAL_8N1, board::kPinNextionRx, board::kPinNextionTx);
 
-    // A panel that was mid-instruction when the ESP32 reset needs the current
-    // command terminated before it will accept a new one.
     terminate();
-    send("bkcmd=0");  // no acknowledgements; nothing here parses them
+    send("bkcmd=0");
     send("page 0");
 }
 
@@ -73,8 +67,6 @@ void NextionDisplay::update(const HandTelemetry& telemetry, uint32_t nowMillis) 
     if ((nowMillis - lastRefreshMillis_) < board::kDisplayPeriodMillis) return;
     lastRefreshMillis_ = nowMillis;
 
-    // Only differences go out. At 9600 baud a full refresh is ~40 ms of link
-    // time, which would crowd out touch events at a 5 Hz update rate.
     if (telemetry.mode != lastMode_) {
         lastMode_ = telemetry.mode;
         sendText("tMode", controlModeName(telemetry.mode));
@@ -91,9 +83,6 @@ void NextionDisplay::update(const HandTelemetry& telemetry, uint32_t nowMillis) 
         sendValue("jAperture", aperture);
     }
 
-    // BatteryMonitor reports NaN until the first ADC sample seeds it;
-    // casting NaN to int16_t is undefined, so hold the last display value
-    // instead of pushing garbage in the first control ticks.
     if (!std::isnan(telemetry.batteryVolts) && !std::isnan(telemetry.stateOfCharge)) {
         const int16_t charge = static_cast<int16_t>(telemetry.stateOfCharge * 100.0f + 0.5f);
         if (charge != lastCharge_) {
@@ -118,8 +107,6 @@ void NextionDisplay::update(const HandTelemetry& telemetry, uint32_t nowMillis) 
         sendText("tFault", telemetry.faultName ? telemetry.faultName : "");
     }
 
-    // Calibration prompts are the one thing the panel is genuinely needed for,
-    // so they are pushed on every change including back to empty.
     if (telemetry.calibrationStep != lastCalibrationStep_) {
         lastCalibrationStep_ = telemetry.calibrationStep;
         sendText("tPrompt", telemetry.calibrationStep ? telemetry.calibrationStep : "");
@@ -157,8 +144,6 @@ NextionDisplay::Command NextionDisplay::poll(uint8_t& argument) {
     argument = 0;
     if (serial_ == nullptr) return Command::None;
 
-    // Bounded work per call: a panel spewing noise must not be able to stall
-    // the control loop.
     uint8_t budget = 32;
     while (serial_->available() > 0 && budget-- > 0) {
         const uint8_t byte = static_cast<uint8_t>(serial_->read());
@@ -166,7 +151,6 @@ NextionDisplay::Command NextionDisplay::poll(uint8_t& argument) {
         if (length_ < sizeof(buffer_)) {
             buffer_[length_++] = byte;
         } else {
-            // Overlong frame: resynchronise rather than growing the buffer.
             length_ = 0;
             continue;
         }
@@ -193,8 +177,6 @@ NextionDisplay::Command NextionDisplay::poll(uint8_t& argument) {
             continue;
         }
 
-        // Any other well-formed frame (acknowledgements, string returns) is
-        // simply discarded; this driver never asks the panel for data.
         length_ = 0;
     }
 
@@ -205,4 +187,4 @@ NextionDisplay::Command NextionDisplay::poll(uint8_t& argument) {
     return command;
 }
 
-}  // namespace jensen
+}

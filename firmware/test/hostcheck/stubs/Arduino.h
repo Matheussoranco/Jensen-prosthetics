@@ -1,14 +1,3 @@
-// Compile-only Arduino stubs.
-//
-// These exist so `src/` can be type-checked on a development machine that does
-// not have the Xtensa toolchain installed — `tools/check_app_syntax.py`
-// compiles the application sources against these declarations with no linking.
-// They catch typos, wrong signatures, missing includes and const-correctness
-// mistakes, which is most of what a firmware build catches.
-//
-// They are NOT a simulator and NOT a hardware abstraction: nothing here has a
-// definition, and no real behaviour is modelled. The only build that produces
-// a flashable image is the PlatformIO `esp32dev` environment.
 #pragma once
 
 #include <cstdarg>
@@ -16,7 +5,6 @@
 #include <cstdint>
 
 #ifdef _MSC_VER
-// MSVC's strtok_s takes the same arguments as POSIX strtok_r.
 #include <cstring>
 #define strtok_r strtok_s
 #endif

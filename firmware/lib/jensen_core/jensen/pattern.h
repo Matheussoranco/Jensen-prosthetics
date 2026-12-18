@@ -1,4 +1,3 @@
-// Jensen Hand - multi-site EMG pattern recognition for direct grip selection.
 #pragma once
 
 #include <cstdint>
@@ -29,9 +28,6 @@ struct PatternConfig {
     PatternTemplate templates[kGripCount]{};
 };
 
-/// Nearest-centroid classifier with rejection, dwell, and release-to-rearm.
-/// Features are calibrated site activations in [0,1]. A recognized pattern is
-/// a one-shot grip event; it cannot repeat until all sites relax.
 class PatternRecognizer {
 public:
     void configure(const PatternConfig& config);
@@ -49,7 +45,6 @@ public:
     void cancelTraining();
     bool training() const { return training_; }
     float trainingProgress() const;
-    /// True once when a template has completed; copies the updated config.
     bool consumeTrainingResult(PatternConfig& config);
 
 private:
@@ -71,4 +66,4 @@ private:
     uint32_t trainingSamples_ = 0;
 };
 
-}  // namespace jensen
+}

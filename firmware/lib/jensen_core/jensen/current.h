@@ -7,19 +7,13 @@
 namespace jensen {
 
 struct MotorCurrentConfig {
-    /// Bit i is set when digit i has a current channel fitted and calibrated.
     uint8_t presentMask = 0;
-    /// Current above this level while position error persists is a stall.
     float tripAmps = 2.2f;
-    /// Current must fall below this level before automatic recovery begins.
     float clearAmps = 0.45f;
     float tripSeconds = 0.25f;
     float clearSeconds = 1.0f;
 };
 
-/// Latches a single servo off when directly measured current indicates a stall.
-/// The other digits remain available, and the channel automatically recovers
-/// only after current has stayed low for the configured cooldown.
 class MotorCurrentGuard {
 public:
     void configure(const MotorCurrentConfig& config, bool present);
@@ -42,4 +36,4 @@ private:
     uint32_t stallCount_ = 0;
 };
 
-}  // namespace jensen
+}

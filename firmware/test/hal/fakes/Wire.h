@@ -1,4 +1,3 @@
-// Host fake: TwoWire talking to the chip model. See Arduino.h here.
 #pragma once
 
 #include <cstddef>
@@ -17,12 +16,11 @@ public:
         return 1;
     }
     uint8_t endTransmission() {
-        if (!fake::chip().present) return 2;  // address NACK
+        if (!fake::chip().present) return 2;
         fake::chip().write(buffer_, length_);
         return 0;
     }
 
-    /// Simulate this many register reads returning nothing.
     static inline int failRequests = 0;
 
     uint8_t requestFrom(uint8_t, uint8_t quantity) {

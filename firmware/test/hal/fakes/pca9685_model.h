@@ -1,13 +1,3 @@
-// A register-level model of the parts of the PCA9685 this firmware depends on,
-// written from the NXP data sheet. It is a model, not the chip: it shows that
-// the driver does the right thing for the documented behaviour, nothing more.
-//
-//   * power-on: MODE1 = 0x11 (asleep, auto-increment off), PRE_SCALE = 0x1E,
-//     every channel full off
-//   * without auto-increment, every byte of a burst lands in one register
-//   * PRE_SCALE can only be written while SLEEP is set
-//   * writing 1 to MODE1.RESTART does not leave the bit set
-//   * no output while the oscillator is off
 #pragma once
 
 #include <cstddef>
@@ -17,14 +7,13 @@ namespace fake {
 
 class Pca9685Model {
 public:
-    static constexpr int kRailPin = 26;          // board::kPinServoRailEnable
-    static constexpr int kOutputEnablePin = 27;  // board::kPinServoOutputEnable
+    static constexpr int kRailPin = 26;
+    static constexpr int kOutputEnablePin = 27;
 
-    bool present = true;           ///< acknowledges on the bus
-    bool ignoresPrescale = false;  ///< a part that will not take its setup
-    int corruptReads = 0;          ///< this many reads return 0xFF
+    bool present = true;
+    bool ignoresPrescale = false;
+    int corruptReads = 0;
 
-    /// Register writes made while the servo rail or outputs were enabled.
     int writesWithTorqueAvailable = 0;
 
     Pca9685Model() { powerCycle(); }
@@ -39,7 +28,7 @@ public:
 
     void setPin(int pin, int level) {
         if (pin == kRailPin) rail_ = level != 0;
-        if (pin == kOutputEnablePin) outputsEnabled_ = level == 0;  // active low
+        if (pin == kOutputEnablePin) outputsEnabled_ = level == 0;
     }
     bool rail() const { return rail_; }
     bool outputsEnabled() const { return outputsEnabled_; }
@@ -100,4 +89,4 @@ inline Pca9685Model& chip() {
     return instance;
 }
 
-}  // namespace fake
+}

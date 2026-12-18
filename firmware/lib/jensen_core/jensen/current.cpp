@@ -44,10 +44,6 @@ void MotorCurrentGuard::update(float amps, bool energised, float dt) {
         return;
     }
 
-    // A calibrated current channel is direct evidence of overload. Position
-    // here is commanded position (ordinary hobby servos expose no encoder),
-    // so using command error would let a physically jammed servo escape once
-    // its software trajectory reached the target.
     if (amps_ >= config_.tripAmps) {
         highTimer_ += dt;
         if (highTimer_ >= config_.tripSeconds) {
@@ -60,4 +56,4 @@ void MotorCurrentGuard::update(float amps, bool energised, float dt) {
     }
 }
 
-}  // namespace jensen
+}

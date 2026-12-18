@@ -1,17 +1,3 @@
-// Jensen Hand — serial console.
-//
-// This is the assembly and service interface. It is the only way to establish
-// servo endpoints for a freshly built hand, because those depend on how each
-// tendon was tensioned during assembly and cannot be guessed. It also streams
-// telemetry for tuning (see `tools/jensen_monitor.py`).
-//
-// Bench mode
-// ----------
-// `cal digit <name>` takes the servo bus away from the controller so a single
-// channel can be jogged to its mechanical limits. While that is active the
-// hand is parked and the main loop stops applying controller outputs — see
-// `benchMode()`. Nothing else in the firmware writes to the bus at that point,
-// so there is no contention to reason about.
 #pragma once
 
 #include <Arduino.h>
@@ -30,19 +16,12 @@ class SerialCli {
 public:
     void begin(Stream& stream, HandController& hand, ConfigStore& store, ServoBus& servos);
 
-    /// Reads pending input and emits telemetry. Non-blocking.
     void update(uint32_t nowMillis);
 
-    /// True while `cal digit` owns the servo bus.
     bool benchMode() const { return digitRunner_.active(); }
 
-    /// Ends bench calibration without saving, because the servo driver was
-    /// reset and the hand must stay limp. No effect outside bench mode.
     void abortDigitCalibration();
 
-    /// Called by the application when the controller has changed the stored
-    /// configuration behind the CLI's back (after an electrode calibration),
-    /// so the working copy does not overwrite it on the next `set`.
     void refreshWorkingConfig();
 
 private:
@@ -82,4 +61,4 @@ private:
     DigitCalibrationRunner digitRunner_{};
 };
 
-}  // namespace jensen
+}

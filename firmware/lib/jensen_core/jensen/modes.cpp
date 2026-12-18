@@ -62,9 +62,6 @@ void ModeMachine::setFaults(bool anyFault, bool severeFault) {
         return;
     }
 
-    // A severe fault that clears should hand control back — unless the user
-    // parked the hand deliberately, the boot self-test failed or the hand is
-    // waiting for the wearer, in which case it stays in SafeTorqueOff.
     if (mode_ == ControlMode::SafeTorqueOff && !userParked_ && !selfTestFailed_ &&
         !awaitingWearer_) {
         transition(anyFault_ ? ControlMode::Fault : ControlMode::Active);
@@ -82,14 +79,9 @@ void ModeMachine::dispatch(ButtonEvent event) {
     changed_ = false;
     switch (event) {
         case ButtonEvent::VeryLongPress:
-            // The only control that works in every state — the user must
-            // always be able to make the hand go limp.
             if (mode_ == ControlMode::SafeTorqueOff) {
-                // Waiting for the wearer is released only through
-                // releaseByWearer(): this event also arrives from park(),
-                // which software sends on its own.
                 if (severeFault_ || selfTestFailed_ || awaitingWearer_) {
-                    return;  // cannot re-energise
+                    return;
                 }
                 userParked_ = false;
                 transition(anyFault_ ? ControlMode::Fault : ControlMode::Active);
@@ -119,8 +111,6 @@ void ModeMachine::dispatch(ButtonEvent event) {
             return;
 
         case ButtonEvent::Click:
-            // Grip selection is the controller's business; the click only
-            // wakes the hand if it had dozed off.
             if (mode_ == ControlMode::Idle) transition(ControlMode::Active);
             return;
 
@@ -136,8 +126,6 @@ void ModeMachine::dispatch(SystemEvent event) {
         case SystemEvent::SelfTestPassed:
             if (selfTestSettled()) return;
             selfTestPassed_ = true;
-            // A test that was cut short passes from SafeTorqueOff and stays
-            // there; setFaults() and the wearer decide what happens next.
             if (mode_ == ControlMode::Boot || mode_ == ControlMode::SelfTest) {
                 if (awaitingWearer_) {
                     transition(ControlMode::SafeTorqueOff);
@@ -149,7 +137,6 @@ void ModeMachine::dispatch(SystemEvent event) {
 
         case SystemEvent::AwaitWearer:
             awaitingWearer_ = true;
-            // During boot the self-test still has to run; it ends limp.
             if (mode_ != ControlMode::Boot && mode_ != ControlMode::SelfTest) {
                 transition(ControlMode::SafeTorqueOff);
             }
@@ -184,8 +171,6 @@ void ModeMachine::update(float dt, bool active) {
         return;
     }
 
-    // Idle only applies to the two states where the user is nominally in
-    // control and simply is not doing anything.
     if (mode_ != ControlMode::Active && mode_ != ControlMode::Idle) {
         idleTimer_ = 0.0f;
         return;
@@ -226,4 +211,4 @@ bool ModeMachine::acceptsUserInput() const {
            mode_ == ControlMode::Fault;
 }
 
-}  // namespace jensen
+}

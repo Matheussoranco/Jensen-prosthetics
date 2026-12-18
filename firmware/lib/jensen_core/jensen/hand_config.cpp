@@ -7,8 +7,6 @@ const char* handSideName(HandSide side) {
 }
 
 uint32_t crc32(const void* data, size_t length) {
-    // Bitwise reflected CRC-32. No lookup table: this runs a handful of times
-    // per boot, and 1 KB of table is worth more than the microseconds saved.
     const uint8_t* bytes = static_cast<const uint8_t*>(data);
     uint32_t crc = 0xFFFFFFFFu;
     for (size_t i = 0; i < length; ++i) {
@@ -23,12 +21,6 @@ uint32_t crc32(const void* data, size_t length) {
 
 namespace {
 
-/// Placeholder servo endpoints.
-///
-/// 1200–1800 us is roughly the middle third of an MG996R's travel. It is
-/// enough to see every digit move and to verify wiring and direction, and far
-/// enough from the mechanical stops that a mis-wired channel pulls a tendon
-/// instead of snapping a printed link. Real endpoints come from `cal digit`.
 constexpr uint16_t kDefaultOpenUs = 1200;
 constexpr uint16_t kDefaultClosedUs = 1800;
 constexpr uint16_t kDefaultGuardLoUs = 1100;
@@ -58,7 +50,7 @@ constexpr uint16_t gripBit(GripId grip) {
     return static_cast<uint16_t>(1u << static_cast<uint8_t>(grip));
 }
 
-}  // namespace
+}
 
 HandConfig HandConfig::defaults(HandSide side) {
     HandConfig cfg{};
@@ -66,10 +58,6 @@ HandConfig HandConfig::defaults(HandSide side) {
     cfg.version = kVersion;
     cfg.side = side;
 
-    // Handedness only seeds the *initial guess* at travel direction. Unlike
-    // HACKberry, nothing downstream of this struct knows or cares which hand
-    // this is — direction lives in the endpoint ordering and is settled by
-    // bench calibration.
     const bool mirrored = (side == HandSide::Left);
 
     cfg.digits[index(Digit::ThumbFlex)] = defaultDigit(mirrored, true);
@@ -78,11 +66,10 @@ HandConfig HandConfig::defaults(HandSide side) {
     cfg.digits[index(Digit::Middle)] = defaultDigit(mirrored, true);
     cfg.digits[index(Digit::Ring)] = defaultDigit(mirrored, true);
     cfg.digits[index(Digit::Pinky)] = defaultDigit(mirrored, true);
-    // The wrist rotator is optional hardware; off until someone fits one.
     cfg.digits[index(Digit::Wrist)] = defaultDigit(false, false);
 
     cfg.digitSpeed[index(Digit::ThumbFlex)] = 2.0f;
-    cfg.digitSpeed[index(Digit::ThumbRot)] = 1.2f;  // opposition moves more mass
+    cfg.digitSpeed[index(Digit::ThumbRot)] = 1.2f;
     cfg.digitSpeed[index(Digit::Index)] = 2.2f;
     cfg.digitSpeed[index(Digit::Middle)] = 2.2f;
     cfg.digitSpeed[index(Digit::Ring)] = 2.2f;
@@ -98,8 +85,6 @@ HandConfig HandConfig::defaults(HandSide side) {
 
     cfg.forceSensor = ForceSensorConfig{};
     cfg.gripForce = GripForceConfig{};
-    // FSR400 pads are fitted to the three digits that carry a pinch: thumb,
-    // index and middle. Ring and pinky follow the others in every pattern.
     cfg.force[index(Digit::ThumbFlex)] = defaultForce(true);
     cfg.force[index(Digit::ThumbRot)] = defaultForce(false);
     cfg.force[index(Digit::Index)] = defaultForce(true);
@@ -118,9 +103,6 @@ HandConfig HandConfig::defaults(HandSide side) {
     cfg.idleReleaseEnabled = true;
     cfg.idleTimeoutSeconds = 20.0f;
 
-    // Precision grips act through a much smaller contact patch; the same
-    // setpoint that is comfortable wrapped around a bottle will crush an egg
-    // between two fingertips.
     cfg.gripForceScale[static_cast<uint8_t>(GripId::Rest)] = 0.50f;
     cfg.gripForceScale[static_cast<uint8_t>(GripId::Power)] = 1.00f;
     cfg.gripForceScale[static_cast<uint8_t>(GripId::Pinch)] = 0.45f;
@@ -138,8 +120,6 @@ bool HandConfig::isValid() const {
     if (static_cast<uint8_t>(defaultGrip) >= kGripCount) return false;
     for (uint8_t i = 0; i < kDigitCount; ++i) {
         if (digitSpeed[i] <= 0.0f || digitSpeed[i] > 20.0f) return false;
-        // A disabled digit is allowed to hold nonsense endpoints; an enabled
-        // one is not.
         if (digits[i].enabled && !digits[i].isValid()) return false;
     }
     if (idleTimeoutSeconds < 0.0f || idleTimeoutSeconds > 3600.0f) return false;
@@ -163,8 +143,6 @@ bool HandConfig::isValid() const {
 }
 
 bool HandConfig::digitsCalibrated() const {
-    // The hand is usable once the thumb and all four fingers are calibrated;
-    // thumb opposition and the wrist are allowed to be absent.
     const Digit required[] = {Digit::ThumbFlex, Digit::Index, Digit::Middle, Digit::Ring,
                               Digit::Pinky};
     for (Digit d : required) {
@@ -184,4 +162,4 @@ uint32_t HandConfig::checksum() const {
     return crc32(this, sizeof(HandConfig));
 }
 
-}  // namespace jensen
+}

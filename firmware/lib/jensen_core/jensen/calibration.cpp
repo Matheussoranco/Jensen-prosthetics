@@ -3,13 +3,10 @@
 namespace jensen {
 
 namespace {
-/// Guard limits are placed this far outside the captured endpoints, so a
-/// calibrated digit still has a little room before it hits a printed stop.
 constexpr uint16_t kGuardMarginUs = 40;
-/// Absolute pulse envelope accepted for any hobby servo channel.
 constexpr uint16_t kAbsoluteMinUs = 500;
 constexpr uint16_t kAbsoluteMaxUs = 2500;
-}  // namespace
+}
 
 
 void EmgCalibrationRunner::configure(const CalibrationTiming& timing) {
@@ -54,7 +51,6 @@ void EmgCalibrationRunner::begin(EmgChannel& flexor, EmgChannel& extensor, bool 
 }
 
 void EmgCalibrationRunner::abort(EmgChannel& flexor, EmgChannel& extensor) {
-    // Discard partial captures rather than committing half a calibration.
     if (flexor.calibrating()) flexor.finishCalibration();
     if (extensor.calibrating()) extensor.finishCalibration();
     flexor.reset();
@@ -106,9 +102,6 @@ HapticCue EmgCalibrationRunner::update(EmgChannel& flexor, EmgChannel& extensor,
         case Step::CaptureFlexor:
             flexorResult_ = flexor.finishCalibration();
             if (!flexorResult_.isUsable()) {
-                // Stop here: a flexor channel that cannot separate contraction
-                // from rest cannot drive the hand, and continuing to the
-                // extensor phase would only waste the user's time.
                 if (extensor.calibrating()) extensor.finishCalibration();
                 enter(Step::Failed);
                 return HapticCue::Warning;
@@ -166,8 +159,6 @@ void DigitCalibrationRunner::begin(Digit digit, const DigitCalibration& current)
     base_ = current;
     haveOpen_ = false;
     haveClosed_ = false;
-    // Start from the digit's current open position: it is the pose the hand is
-    // already in, so beginning there does not jerk the tendon.
     pulseUs_ = current.isValid() ? current.openUs : 1500;
     open_ = pulseUs_;
     closed_ = pulseUs_;
@@ -201,4 +192,4 @@ bool DigitCalibrationRunner::result(DigitCalibration& out) const {
     return true;
 }
 
-}  // namespace jensen
+}

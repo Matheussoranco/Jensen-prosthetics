@@ -1,19 +1,4 @@
 #!/usr/bin/env python3
-"""Run the servo-bus HAL tests on the host.
-
-Compiles the real ``src/hal/servo_bus.cpp`` and the real Adafruit PWM Servo
-Driver library against the PCA9685 model in ``test/hal/fakes``. The library is
-not vendored; point ``--library`` at a copy of it. After ``pio run`` it is in
-``firmware/.pio/libdeps/esp32dev/Adafruit PWM Servo Driver Library``, which is
-the default.
-
-This exercises the driver against the data sheet's documented behaviour. It
-says nothing about a physical board.
-
-Usage
------
-    python firmware/tools/run_hal_tests.py [--library DIR]
-"""
 
 from __future__ import annotations
 
@@ -54,7 +39,6 @@ def main() -> int:
         FIRMWARE_DIR / "src" / "hal" / "servo_bus.cpp",
         driver_source,
     ]
-    # The fakes come first so they stand in for Arduino, Wire and BusIO.
     includes = [
         HAL_TEST_DIR / "fakes",
         library,

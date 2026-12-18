@@ -10,8 +10,6 @@ namespace {
 
 constexpr uint16_t kLedcMaxDuty = (1u << board::kLedcResolutionBits) - 1u;
 
-/// A 5 V eccentric-mass module needs roughly a third of full duty before it
-/// turns at all, so "1%" of a linear scale would be silence.
 constexpr uint8_t kHapticStallPercent = 35;
 
 uint32_t hapticDuty(uint8_t percent) {
@@ -21,7 +19,7 @@ uint32_t hapticDuty(uint8_t percent) {
     return (scaled * kLedcMaxDuty) / 100u;
 }
 
-}  // namespace
+}
 
 
 void Haptics::begin(int pin, uint8_t ledcChannel) {
@@ -66,12 +64,9 @@ void Haptics::play(HapticCue cue) {
             push(40, 70);
             break;
         case HapticCue::Contact:
-            // Short and soft: this fires on every grasp, so it has to be
-            // informative without becoming irritating.
             push(25, 45);
             break;
         case HapticCue::Slip:
-            // Sharp triple burst — the one cue the user must react to.
             push(35, 100);
             push(35, 0);
             push(35, 100);
@@ -144,8 +139,6 @@ void StatusLed::update(uint32_t nowMillis) {
             break;
 
         case LedPattern::Breathe: {
-            // Triangle ramp over 3 s. Cheaper than a sine and, on a 5 mm LED
-            // through a diffuser, indistinguishable.
             const uint32_t phase = elapsed % 3000;
             const uint32_t level = phase < 1500 ? phase : (3000 - phase);
             writeBrightness(static_cast<uint8_t>(5 + (level * 45) / 1500));
@@ -168,7 +161,6 @@ void StatusLed::update(uint32_t nowMillis) {
         }
 
         case LedPattern::SosBlink: {
-            // Three short, three long, three short, then a pause.
             const uint32_t phase = elapsed % 4200;
             bool on = false;
             if (phase < 900) {
@@ -188,4 +180,4 @@ void StatusLed::update(uint32_t nowMillis) {
     }
 }
 
-}  // namespace jensen
+}
