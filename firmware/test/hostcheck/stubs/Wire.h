@@ -13,6 +13,8 @@ public:
     uint8_t requestFrom(uint8_t address, uint8_t quantity);
     int read();
     void setClock(uint32_t frequency);
+    // ESP32 core API (capital O), milliseconds.
+    void setTimeOut(uint16_t timeOutMillis);
 };
 
 extern TwoWire Wire;

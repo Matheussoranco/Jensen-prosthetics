@@ -12,6 +12,8 @@ constexpr float kStuckSeconds = 2.0f;
 
 constexpr float kNominalLoopSeconds = 0.010f;
 
+constexpr float kEmgStuckFreezeThreshold = 0.5f;
+
 constexpr float kCommandedApertureRate = 1.5f;
 constexpr float kRelaxRate = 0.6f;
 
@@ -166,9 +168,22 @@ const HandOutputs& HandController::update(const HandInputs& inputs, float dt) {
     if (modes_.awaitingWearer() && inputs.servoBusOk && inputs.buttonReleased) {
         releasedSinceWait_ = true;
     }
+
+    updateCalibration(inputs, dt);
+    updateDrive(dt);
+
+    const bool active = (flexor_.activation() > 0.0f) || (extensor_.activation() > 0.0f) ||
+                        (aperture_ > 0.02f) || gripForce_.contact() || apertureCommandActive_;
+    modes_.update(dt, active);
+
+    updateGripBlend(dt);
+    applyPose(dt);
+
     updateFaults(inputs, dt);
 
-    modes_.setFaults(safety_.any(), safety_.requiresSafeTorqueOff());
+    const uint32_t nowMs = static_cast<uint32_t>(uptimeSeconds_ * 1000.0f);
+    const bool severeDebounced = safety_.requiresSafeTorqueOffDebounced(nowMs, 50);
+    modes_.setFaults(safety_.any(), severeDebounced);
 
     if (modes_.mode() == ControlMode::Boot) {
         modes_.update(dt, false);
@@ -190,16 +205,6 @@ const HandOutputs& HandController::update(const HandInputs& inputs, float dt) {
         if (inputs.button == ButtonEvent::Click && modes_.acceptsUserInput()) nextGrip();
     }
 
-    updateCalibration(inputs, dt);
-    updateDrive(dt);
-
-    const bool active = (flexor_.activation() > 0.0f) || (extensor_.activation() > 0.0f) ||
-                        (aperture_ > 0.02f) || gripForce_.contact() || apertureCommandActive_;
-    modes_.update(dt, active);
-
-    updateGripBlend(dt);
-    applyPose(dt);
-
     const ControlMode mode = modes_.mode();
     if (mode != lastMode_) {
         if (mode == ControlMode::Hold || lastMode_ == ControlMode::Hold) {
@@ -219,12 +224,18 @@ const HandOutputs& HandController::update(const HandInputs& inputs, float dt) {
 }
 
 void HandController::updateSensors(const HandInputs& inputs, float dt) {
-    if (!emgRunner_.running()) {
+    if (!emgRunner_.running() && !emgFrozen_) {
         flexor_.update(inputs.emgFlexorCounts, dt);
         extensor_.update(inputs.emgExtensorCounts, dt);
         for (uint8_t i = 0; i < kPatternSiteCount - 2; ++i) {
             aux_[i].update(inputs.emgAuxCounts[i], dt);
         }
+    }
+
+    if (emgFrozen_) {
+        flexor_.reset();
+        extensor_.reset();
+        for (EmgChannel& channel : aux_) channel.reset();
     }
 
     patternSite_[0] = flexor_.activation();
@@ -269,12 +280,25 @@ void HandController::updateFaults(const HandInputs& inputs, float dt) {
                            (flex >= kAdcFullScale - kRailMarginCounts);
     const bool extStuck = (ext <= kRailMarginCounts) ||
                           (ext >= kAdcFullScale - kRailMarginCounts);
-    if ((flexStuck || extStuck) && !calibrating) {
+
+    const bool singleChannel = config_.drive.mode == DriveMode::SingleChannel;
+    const bool anyStuck = singleChannel ? flexStuck : (flexStuck || extStuck);
+
+    if (anyStuck && !calibrating) {
         emgStuckTimer_ += dt;
     } else {
         emgStuckTimer_ = 0.0f;
     }
-    safety_.set(kFaultSensorRange, emgStuckTimer_ >= kStuckSeconds);
+
+    const bool sensorRangeFault = emgStuckTimer_ >= kStuckSeconds;
+    safety_.set(kFaultSensorRange, sensorRangeFault);
+
+    if (sensorRangeFault && !emgFrozen_) {
+        emgFrozen_ = true;
+    } else if (!safety_.isSet(kFaultSensorRange) && emgFrozen_) {
+        emgFrozen_ = false;
+        emgStuckTimer_ = 0.0f;
+    }
 
     safety_.set(kFaultLoopOverrun, loop_.averageSeconds() > 2.0f * kNominalLoopSeconds);
 }
@@ -380,6 +404,10 @@ void HandController::applyPose(float dt) {
 
         DigitController& digit = digits_[i];
         current_[i].update(motorCurrentAmps_[i], modes_.drivesServos(), dt);
+        const float dutyCycle = outputs_.pulseUs[i] > 0
+            ? static_cast<float>(outputs_.pulseUs[i] - 500) / 2000.0f
+            : 0.0f;
+        current_[i].updateDuty(dutyCycle, modes_.drivesServos(), dt);
         digit.setLocked(hold || current_[i].stalled());
         digit.setClosureLimit(digitLimit_[i]);
         digit.setTarget(pose.closure[i]);
@@ -389,6 +417,10 @@ void HandController::applyPose(float dt) {
     DigitController& wrist = digits_[index(Digit::Wrist)];
     current_[index(Digit::Wrist)].update(motorCurrentAmps_[index(Digit::Wrist)],
                                         modes_.drivesServos(), dt);
+    const float wristDuty = outputs_.pulseUs[index(Digit::Wrist)] > 0
+        ? static_cast<float>(outputs_.pulseUs[index(Digit::Wrist)] - 500) / 2000.0f
+        : 0.0f;
+    current_[index(Digit::Wrist)].updateDuty(wristDuty, modes_.drivesServos(), dt);
     wrist.setLocked(hold || current_[index(Digit::Wrist)].stalled());
     wrist.setClosureLimit(1.0f);
     wrist.setTarget(wristTarget_);

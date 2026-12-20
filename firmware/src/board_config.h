@@ -60,6 +60,17 @@ constexpr float kMotorCurrentZeroVolts[kDigitCount] = {0, 0, 0, 0, 0, 0, 0};
 constexpr float kMotorCurrentVoltsPerAmp[kDigitCount] = {0.185f, 0.185f, 0.185f, 0.185f,
                                                         0.185f, 0.185f, 0.185f};
 
+/**
+ * NOTE: The reference hardware (Jensen forearm board v1) does NOT populate the
+ * current-sense amplifiers. All seven kPinMotorCurrent entries are -1, meaning
+ * no analog current feedback is available for any servo. MotorCurrentGuard will
+ * fall back to its duty-cycle watchdog (see current.h for details), which is a
+ * heuristic and cannot provide true thermal protection. To enable accurate
+ * current-based stall detection, populate the ACS712 (or equivalent) amplifiers
+ * on the board and update kPinMotorCurrent with the correct ADC pins, then set
+ * the corresponding bits in HandConfig.motorCurrent.presentMask.
+ */
+
 constexpr int kPinFsr[kGraspDigitCount] = {
     35,
     -1,

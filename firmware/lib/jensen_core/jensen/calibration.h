@@ -11,6 +11,7 @@ struct CalibrationTiming {
     float settleSeconds = 1.0f;
     float restSeconds = 3.0f;
     float effortSeconds = 3.0f;
+    float inactivityTimeoutSeconds = 30.0f;
 };
 
 class EmgCalibrationRunner {
@@ -55,6 +56,9 @@ private:
     float stepTimer_ = 0.0f;
     float elapsed_ = 0.0f;
     float total_ = 1.0f;
+    float inactivityTimer_ = 0.0f;
+    float lastFlexorCounts_ = 0.0f;
+    float lastExtensorCounts_ = 0.0f;
     bool dualChannel_ = true;
 
     EmgCalibration flexorResult_{};

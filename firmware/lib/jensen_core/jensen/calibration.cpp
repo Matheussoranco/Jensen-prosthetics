@@ -11,6 +11,7 @@ constexpr uint16_t kAbsoluteMaxUs = 2500;
 
 void EmgCalibrationRunner::configure(const CalibrationTiming& timing) {
     timing_ = timing;
+    if (timing_.inactivityTimeoutSeconds <= 0.0f) timing_.inactivityTimeoutSeconds = 30.0f;
 }
 
 float EmgCalibrationRunner::stepDuration(Step step) const {
@@ -39,6 +40,9 @@ void EmgCalibrationRunner::begin(EmgChannel& flexor, EmgChannel& extensor, bool 
     flexorResult_ = EmgCalibration{};
     extensorResult_ = EmgCalibration{};
     elapsed_ = 0.0f;
+    inactivityTimer_ = 0.0f;
+    lastFlexorCounts_ = 0.0f;
+    lastExtensorCounts_ = 0.0f;
 
     total_ = timing_.settleSeconds * (dualChannel ? 3.0f : 2.0f) + timing_.restSeconds +
              timing_.effortSeconds * (dualChannel ? 2.0f : 1.0f);
@@ -68,6 +72,25 @@ HapticCue EmgCalibrationRunner::update(EmgChannel& flexor, EmgChannel& extensor,
 
     stepTimer_ += dt;
     elapsed_ += dt;
+
+    constexpr float kInactivityThreshold = 5.0f;
+    const bool flexChanged = absf(flexorCounts - lastFlexorCounts_) > kInactivityThreshold;
+    const bool extChanged = absf(extensorCounts - lastExtensorCounts_) > kInactivityThreshold;
+    if (flexChanged || extChanged) {
+        inactivityTimer_ = 0.0f;
+        lastFlexorCounts_ = flexorCounts;
+        lastExtensorCounts_ = extensorCounts;
+    } else {
+        inactivityTimer_ += dt;
+        if (inactivityTimer_ >= timing_.inactivityTimeoutSeconds) {
+            if (flexor.calibrating()) flexor.finishCalibration();
+            if (extensor.calibrating()) extensor.finishCalibration();
+            flexor.reset();
+            extensor.reset();
+            enter(Step::Failed);
+            return HapticCue::Warning;
+        }
+    }
 
     switch (step_) {
         case Step::CaptureRest:

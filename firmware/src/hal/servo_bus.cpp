@@ -24,6 +24,9 @@ bool ServoBus::begin() {
     setOutputEnabled(false);
 
     Wire.begin(board::kPinI2cSda, board::kPinI2cScl, board::kI2cFrequencyHz);
+    // ESP32 core API is setTimeOut(uint16_t ms) — capital O. A bound I2C
+    // transaction keeps a stuck PCA9685 from blocking the 10 ms control tick.
+    Wire.setTimeOut(10);
 
     healthy_ = false;
     configured_ = false;

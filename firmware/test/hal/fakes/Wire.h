@@ -8,6 +8,8 @@
 class TwoWire {
 public:
     bool begin(int, int, uint32_t = 0) { return true; }
+    // ESP32 core API (capital O), milliseconds.
+    void setTimeOut(uint16_t) {}
 
     void beginTransmission(uint8_t) { length_ = 0; }
     size_t write(uint8_t value) {

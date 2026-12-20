@@ -71,6 +71,26 @@ private:
     uint8_t filled_ = 0;
 };
 
+/**
+ * Envelope detector with asymmetric attack/release time constants.
+ * Computes the absolute deviation from a baseline (full-wave rectification)
+ * and applies a first-order low-pass filter with separate time constants for
+ * rising (attack) and falling (release) edges.
+ *
+ * NOTE: This envelope detector assumes the input is already a rectified or
+ * baseband signal. The Jensen firmware samples EMG at 100 Hz (10 ms control
+ * period), which is BELOW the Nyquist rate for raw sEMG AC signals (20–450 Hz
+ * bandwidth → Nyquist ≥ 900 Hz). The ADC reads are oversampled (8×) but still
+ * represent instantaneous samples of the AC waveform, not a pre-rectified
+ * envelope. This means aliasing will occur for frequency content above 50 Hz.
+ * For accurate EMG envelope extraction, either:
+ *   a) Add analog envelope detection hardware (precision rectifier + LPF) before
+ *      the ADC, so the MCU samples a baseband signal, OR
+ *   b) Sample at ≥1 kHz and implement digital rectification + filtering in firmware.
+ * The current Envelope::update() applies absf(sample - baseline) which performs
+ * digital full-wave rectification on the aliased samples — this is a pragmatic
+ * approximation, not a physiologically correct envelope.
+ */
 class Envelope {
 public:
     void configure(float attackSeconds, float releaseSeconds) {

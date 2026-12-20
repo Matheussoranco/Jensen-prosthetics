@@ -126,6 +126,7 @@ private:
     ControlMode lastMode_ = ControlMode::Boot;
 
     float emgStuckTimer_ = 0.0f;
+    bool emgFrozen_ = false;
 
     float selfTestTimer_ = 0.0f;
     WearerWait waitReason_ = WearerWait::None;

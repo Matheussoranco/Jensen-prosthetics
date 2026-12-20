@@ -139,7 +139,7 @@ void SafetySupervisor::set(FaultFlag flag, bool asserted) {
 
 bool SafetySupervisor::requiresSafeTorqueOff() const {
     constexpr uint16_t kSevere = kFaultBatteryCritical | kFaultServoBus | kFaultDigitCalibration |
-                                 kFaultOverForce;
+                                 kFaultOverForce | kFaultSensorRange;
     return (faults_ & kSevere) != 0;
 }
 

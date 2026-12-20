@@ -34,6 +34,9 @@ uint32_t g_lastServoPollMillis = 0;
 uint32_t g_lastHeartbeatMillis = 0;
 bool g_heartbeatState = false;
 
+bool g_configDirty = false;
+jensen::HandConfig g_dirtyConfig;
+
 #if defined(JENSEN_DEFAULT_SIDE_RIGHT) && JENSEN_DEFAULT_SIDE_RIGHT
 constexpr HandSide kDefaultSide = HandSide::Right;
 #else
@@ -198,12 +201,8 @@ void loop() {
         }
 
         if (g_hand.consumeConfigDirty()) {
-            if (g_store.save(g_hand.config())) {
-                Serial.println(F("\r\ncalibration saved"));
-            } else {
-                Serial.println(F("\r\ncalibration could NOT be saved"));
-            }
-            g_cli.refreshWorkingConfig();
+            g_configDirty = true;
+            g_dirtyConfig = g_hand.config();
         }
 
         esp_task_wdt_reset();
@@ -212,6 +211,16 @@ void loop() {
     g_haptics.update(nowMillis);
     g_statusLed.update(nowMillis);
     g_cli.update(nowMillis);
+
+    if (g_configDirty) {
+        if (g_store.save(g_dirtyConfig)) {
+            Serial.println(F("\r\ncalibration saved"));
+        } else {
+            Serial.println(F("\r\ncalibration could NOT be saved"));
+        }
+        g_cli.refreshWorkingConfig();
+        g_configDirty = false;
+    }
 
     uint8_t argument = 0;
     const NextionDisplay::Command command = g_display.poll(argument);
