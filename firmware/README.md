@@ -562,6 +562,6 @@ configuration struct knows or cares which hand it is driving.
 
 ## 11. License
 
-Original firmware, tests and tooling are licensed under [GPL-3.0-only](LICENSE).
-Original firmware documentation uses [CC BY-SA 4.0](../LICENSES/CC-BY-SA-4.0.txt).
+Original firmware, tests and tooling are licensed under [AGPL-3.0-only](../SOFTWARE-LICENSE).
+Original firmware documentation uses [CC BY-SA 4.0](../DOCUMENTS-LICENSE).
 See the [repository license map](../LICENSE) and [third-party notices](../NOTICE.md).

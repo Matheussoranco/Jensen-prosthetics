@@ -4,9 +4,9 @@ Copyright (c) 2025–2026 Matheus Pullig Soranço de Carvalho (Matheus Soranço)
 
 | Project material | License |
 | --- | --- |
-| Original mechanical design and manufacturing source, including the project's original geometry in STEP/STL exports | [CERN-OHL-S-2.0](hardware/LICENSE) |
-| Original firmware, test code and firmware tooling | [AGPL-3.0-only](firmware/LICENSE) |
-| Original documentation and illustrations | [CC BY-SA 4.0](LICENSES/CC-BY-SA-4.0.txt) |
+| Original mechanical design and manufacturing source, including the project's original geometry in STEP/STL exports | [CERN-OHL-S-2.0](HARDWARE-LICENSE) |
+| Original firmware, test code and firmware tooling | [AGPL-3.0-only](SOFTWARE-LICENSE) |
+| Original documentation and illustrations | [CC BY-SA 4.0](DOCUMENTS-LICENSE) |
 
 Third-party content retains its original terms. This includes the files in
 `hardware/components/` and `third_party/`, third-party material in composite

@@ -2,7 +2,7 @@
 
 **An open-source, servo-actuated, tendon-driven anthropomorphic prosthetic hand**
 
-[Licenses by component](LICENSE)
+[Licenses by component](LICENSES.md)
 
 > **Project status: design stage.** The Jensen Hand has **not been built**.
 > No physical prototype exists, and no bench, force, durability or clinical
@@ -264,7 +264,7 @@ scrubbed.
 
 ## 8. License and Attribution
 
-The Jensen Hand's original CAD and manufacturing files use [CERN-OHL-S-2.0](hardware/LICENSE). Original firmware uses [AGPL-3.0-only](firmware/LICENSE), and original documentation uses [CC BY-SA 4.0](LICENSES/CC-BY-SA-4.0.txt). See the [license map](LICENSE) and [separated license texts](LICENSES.md) for scope and previous releases.
+The Jensen Hand's original CAD and manufacturing files use [CERN-OHL-S-2.0](HARDWARE-LICENSE). Original firmware uses [AGPL-3.0-only](SOFTWARE-LICENSE), and original documentation uses [CC BY-SA 4.0](DOCUMENTS-LICENSE). See the [license map](LICENSE) and [separated license texts](LICENSES.md) for scope and previous releases.
 
 The STEP assembly is a composite export. The hardware license applies to the project's original design, and any incorporated third-party geometry retains its own terms. Published CAD artifacts are STEP/STL exports. Native parametric source availability is described above.
 

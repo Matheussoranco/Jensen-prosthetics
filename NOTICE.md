@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-The project's original work is licensed by component (see [LICENSE](LICENSE)). The notices
+The project's original work is licensed by component (see [LICENSES.md](LICENSES.md)). The notices
 below cover material in this repository that originates from other authors
 and is included with attribution, as required by their own licenses or as a
 courtesy.
