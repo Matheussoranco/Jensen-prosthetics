@@ -72,11 +72,6 @@ private:
 };
 
 /**
- * Envelope detector with asymmetric attack/release time constants.
- * Computes the absolute deviation from a baseline (full-wave rectification)
- * and applies a first-order low-pass filter with separate time constants for
- * rising (attack) and falling (release) edges.
- *
  * NOTE: This envelope detector assumes the input is already a rectified or
  * baseband signal. The Jensen firmware samples EMG at 100 Hz (10 ms control
  * period), which is BELOW the Nyquist rate for raw sEMG AC signals (20–450 Hz
